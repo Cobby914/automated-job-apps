@@ -12,6 +12,7 @@ from pathlib import Path
 from jobapps.career import CareerBank, get_career_bank
 from jobapps.config import CONNECTIONS_PATH, JOBS_DIR, OUTPUT_DIR, PROCESSED_DIR, writer_model
 from jobapps.dedup import find_duplicate, find_reusable_plan
+from jobapps.eligibility import assess_eligibility
 from jobapps.errors import (
     GENERATION_FAILURE,
     INVALID_PROVENANCE,
@@ -28,6 +29,7 @@ from jobapps.fit import (
     parse_overfull_hbox,
 )
 from jobapps.generate import (
+    cover_letter_source_payloads,
     generate_answers,
     generate_cover_letter_draft,
     generate_resume_draft,
@@ -56,6 +58,7 @@ from jobapps.models import (
     DraftExperience,
     DraftProject,
     DraftResume,
+    EligibilityAssessment,
     FitChange,
     FitReport,
     Job,
@@ -76,8 +79,9 @@ from jobapps.models import (
 )
 from jobapps.notion import create_application_page, referral_text
 from jobapps.notify import notify, reveal
-from jobapps.plan import build_application_plan, selected_experiences
+from jobapps.plan import build_application_plan
 from jobapps.repair import rewrite_bullet, rewrite_cover_letter_paragraph, shorten_bullet, shorten_cover_letter
+from jobapps.tracking import resume_version
 from jobapps.validate import (
     MAX_ANSWER_REPAIRS,
     MAX_BULLET_REPAIRS,
@@ -106,6 +110,7 @@ class ProcessResult:
     metrics: PipelineMetrics = field(default_factory=PipelineMetrics)
     skipped_duplicate: bool = False
     duplicate_of: str = ""
+    eligibility: EligibilityAssessment = field(default_factory=EligibilityAssessment)
 
 
 def slug(company: str, title: str) -> str:
@@ -572,7 +577,7 @@ def _repair_from_review(
                 index + 1,
                 cover,
                 feedback,
-                [item.prompt_payload() for item in selected_experiences(plan, bank)[:2]],
+                cover_letter_source_payloads(plan, bank),
             )
             paragraphs = list(cover.paragraphs)
             paragraphs[index] = rewritten
@@ -706,6 +711,7 @@ def _render_and_fit(
             materials_dir,
             template_name=job.template,
             compile_pdf=False,
+            section_order=plan.section_order,
         )
         _pdf, resume_log = _compile_tex(materials_dir / "resume.tex")
         cover_log = ""
@@ -869,6 +875,7 @@ def _answers_result_from_payload(payload: dict) -> ApplicationAnswersResult:
 
 def process_job_file(job_path: Path) -> ProcessResult:
     job = load_job(job_path)
+    graduation_year = resolve_graduation_date(job)
     template_request = job.template
     bank = get_career_bank()
     connections = load_connections(CONNECTIONS_PATH)
@@ -888,11 +895,14 @@ def process_job_file(job_path: Path) -> ProcessResult:
 
     progress = _load_progress(job_path)
     notion_url = None
+    generated_version = None
     if progress:
         destination = Path(str(progress["output_dir"]))
         stage = str(progress.get("stage") or "")
+        generated_version = progress.get("generated_resume_version")
         template_request = str(progress.get("template_request") or template_request)
-        graduation_year = str(progress.get("graduation_year") or "") or resolve_graduation_date(job)
+        if progress.get("graduation_year") != graduation_year and _stage_at_least(stage, "fitted"):
+            stage = "reviewed"
         metrics = PipelineMetrics.model_validate(progress.get("metrics") or {})
         checker_used = str(progress.get("checker_model") or "")
         escalated = bool(progress.get("escalated"))
@@ -900,7 +910,6 @@ def process_job_file(job_path: Path) -> ProcessResult:
     else:
         destination = output_dir_for(job)
         stage = ""
-        graduation_year = resolve_graduation_date(job)
         metrics = PipelineMetrics()
         checker_used = ""
         escalated = False
@@ -916,6 +925,7 @@ def process_job_file(job_path: Path) -> ProcessResult:
                 "stage": next_stage,
                 "template_request": template_request,
                 "graduation_year": graduation_year,
+                "generated_resume_version": generated_version,
                 "checker_model": checker_used,
                 "escalated": escalated,
                 "notion_url": notion_url,
@@ -925,6 +935,7 @@ def process_job_file(job_path: Path) -> ProcessResult:
 
     if _stage_at_least(stage, "planned"):
         plan = ApplicationPlan.model_validate(_read_json(meta_dir / "application_plan.json"))
+        plan = plan.model_copy(update={"eligibility": assess_eligibility(job)})
         job = job.model_copy(update={"template": plan.template})
     else:
         reused = find_reusable_plan(job, exclude_output=destination)
@@ -1133,6 +1144,7 @@ def process_job_file(job_path: Path) -> ProcessResult:
         _write_json(meta_dir / "resume_final.json", draft.model_dump())
         if cover is not None:
             _write_json(meta_dir / "cover_letter_final.json", cover.model_dump())
+        generated_version = resume_version(materials_dir / "resume.pdf")
         persist("fitted")
         stage = "fitted"
 
@@ -1188,9 +1200,18 @@ def process_job_file(job_path: Path) -> ProcessResult:
         persist("answers_validated")
         stage = "answers_validated"
 
+    pdf = materials_dir / "resume.pdf"
+    if generated_version is None and pdf.is_file():
+        generated_version = resume_version(pdf)
+    if plan.eligibility.reasons:
+        metrics.manual_review = True
+        eligibility_reason = "Eligibility: " + " ".join(plan.eligibility.reasons)
+        if eligibility_reason not in metrics.manual_review_reason:
+            metrics.manual_review_reason = " ".join(filter(None, [metrics.manual_review_reason, eligibility_reason]))
+
     if not notion_url:
         try:
-            notion_url = create_application_page(job, destination, referral)
+            notion_url = create_application_page(job, destination, referral, generated_version=generated_version)
         except Exception as error:
             persist("answers_validated")
             raise PipelineError(UPLOAD_FAILURE, f"Notion upload failed: {error}") from error
@@ -1237,6 +1258,10 @@ def process_job_file(job_path: Path) -> ProcessResult:
             "page_revisions": metrics.page_fit_attempts,
             "template_request": template_request,
             "selected_template": job.template,
+            "role_profile": plan.role_profile,
+            "evidence_gaps": plan.evidence_gaps,
+            "eligibility": plan.eligibility.model_dump(),
+            "generated_resume_version": generated_version,
             "template_reason": plan.template_reason,
             "template_auto_selected": template_request.strip().lower() in {"auto", ""},
             "graduation": graduation_year,
@@ -1261,6 +1286,7 @@ def process_job_file(job_path: Path) -> ProcessResult:
         answers_checker_approved=answers_checker_approved,
         answers_checker_summary=answers_checker_summary,
         metrics=metrics,
+        eligibility=plan.eligibility,
     )
 
 
@@ -1299,6 +1325,8 @@ def finish_success(job_path: Path, result: ProcessResult) -> None:
     if not result.checker_approved:
         note = result.checker_summary or "Checker still has concerns — review the PDFs"
         body += f"\nChecker: {note[:120]}"
+    if result.eligibility.reasons:
+        body += f"\nEligibility: {result.eligibility.reasons[0]}"
     if result.answers_checker_approved is False:
         note = result.answers_checker_summary or "Answers checker has concerns — review answers.md"
         body += f"\nAnswers: {note[:120]}"

@@ -32,6 +32,7 @@ from jobapps.models import (
 from jobapps.pipeline import _render_and_fit, merge_fitted_into_draft, process_job_file
 from jobapps.validate import MAX_COVER_FIT_LLM_REPAIRS, MAX_PDF_FIT_LLM_REPAIRS
 from jobapps.plan import build_application_plan
+from jobapps.tracking import resume_version
 from jobapps.validate import validate_draft_resume
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,8 +96,9 @@ def _valid_draft(bank, plan) -> DraftResume:
     )
 
 
-def _fake_fit(_job, _contact, resume, cover, _materials_dir, _plan, _bank, metrics):
+def _fake_fit(_job, _contact, resume, cover, materials_dir, _plan, _bank, metrics):
     metrics.final_resume_pages = 1
+    (materials_dir / "resume.pdf").write_bytes(b"%PDF-1.7 test resume")
     return resume, cover, FitReport()
 
 
@@ -280,6 +282,10 @@ class PipelineIntegrationTests(unittest.TestCase):
             mock_review.assert_not_called()
             self.assertTrue((destination / "meta" / "resume_final.json").is_file())
             self.assertTrue((destination / "meta" / "meta.yaml").is_file())
+            self.assertIn(
+                resume_version(materials / "resume.pdf"),
+                (destination / "meta" / "meta.yaml").read_text(encoding="utf-8"),
+            )
             self.assertTrue(result.checker_approved)
 
     def test_cover_letter_disabled_skips_cover_generation(self) -> None:

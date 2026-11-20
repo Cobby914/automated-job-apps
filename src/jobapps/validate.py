@@ -133,10 +133,10 @@ def validate_resume(
                 f"Project {item.name} has {count} content bullets; "
                 f"need {layout.project_bullets}."
             )
-        if count > layout.max_experience_bullets:
+        if count > layout.project_bullets:
             issues.append(
                 f"Project {item.name} has {count} content bullets; "
-                f"keep at most {layout.max_experience_bullets}."
+                f"keep at most {layout.project_bullets}."
             )
 
     n_skills = len(resume.skills)
@@ -406,6 +406,14 @@ def apply_mechanical_fixes(
     capped_research = []
     for item in research:
         content = [b for b in item.bullets if not is_stack_bullet(b.text)]
+        record = _research_record(item, plan, bank) if bank is not None else None
+        if record and record.lead_bullet and plan.role_focus:
+            lead = next(bullet for bullet in record.bullets if bullet.id == record.lead_bullet)
+            duplicate = next((index for index, bullet in enumerate(content)
+                              if lead.sources[0] in bullet.sources or lead.text == bullet.text), None)
+            if duplicate is not None:
+                content.pop(duplicate)
+            content.insert(0, SourcedBullet(text=lead.text, sources=lead.sources))
         if len(content) > layout.max_research_bullets:
             content = content[: layout.max_research_bullets]
         capped_research.append(item.model_copy(update={"bullets": content}))
@@ -420,9 +428,7 @@ def apply_mechanical_fixes(
     for item in draft.projects:
         content = [b for b in item.bullets if not is_stack_bullet(b.text)]
         stack = next((b for b in item.bullets if is_stack_bullet(b.text)), None)
-        if len(content) > layout.max_experience_bullets:
-            content = content[: layout.project_bullets]
-        elif len(content) > layout.project_bullets:
+        if len(content) > layout.project_bullets:
             content = content[: layout.project_bullets]
         if stack is None:
             known = project_stacks.get(item.name.strip().casefold(), "")
@@ -447,6 +453,12 @@ def apply_mechanical_fixes(
         first = education[0]
         if not first.coursework:
             education[0] = first.model_copy(update={"coursework": list(plan.coursework)})
+    if bank is not None and plan.role_focus:
+        exp_order = {(record.company, record.role): index
+                     for index, record in enumerate(selected_experiences(plan, bank))}
+        project_order = {record.name: index for index, record in enumerate(selected_projects(plan, bank))}
+        experience.sort(key=lambda item: exp_order.get((item.company, item.role), len(exp_order)))
+        projects.sort(key=lambda item: project_order.get(item.name, len(project_order)))
     if len(experience) > layout.max_experiences:
         experience = experience[: layout.max_experiences]
     if len(projects) > layout.max_projects:

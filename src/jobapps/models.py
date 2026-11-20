@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -13,6 +14,21 @@ MIN_BULLET_CHARS = 90
 RECOMMENDED_SKILLS_HEADING = "Recommended General-Purpose Skills Section"
 RESUME_TEMPLATE_NAMES = frozenset({"swe", "ai", "default"})
 AUTO_TEMPLATE_ALIASES = frozenset({"auto", ""})
+RoleProfile = Literal["general", "backend", "frontend", "full-stack", "ml", "simulation", "compilers", "embedded"]
+
+
+class EligibilityRequirements(BaseModel):
+    ends: str = ""
+    graduation_earliest: str = ""
+    graduation_latest: str = ""
+    degree_required_by_start: bool = False
+    return_to_school: bool = False
+    availability_confirmed: bool | None = None
+
+
+class EligibilityAssessment(BaseModel):
+    status: Literal["no_conflict_found", "needs_review", "conflict"] = "no_conflict_found"
+    reasons: list[str] = Field(default_factory=list)
 
 _NUMERIC_CLAIM_RE = re.compile(
     r"(?<![A-Za-z0-9])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"
@@ -112,6 +128,8 @@ class Job(BaseModel):
     description: str
     notes: str = ""
     template: str = "auto"
+    role_profile: RoleProfile | Literal["auto"] = "auto"
+    eligibility: EligibilityRequirements = Field(default_factory=EligibilityRequirements)
     # Optional role start hint, e.g. "Summer 2027", "Fall 2027", "2027-09".
     # Does not change the graduation date.
     starts: str = ""
@@ -606,6 +624,12 @@ class LayoutBudget(BaseModel):
 class ApplicationPlan(BaseModel):
     template: str
     template_reason: str = ""
+    role_profile: RoleProfile = "general"
+    role_focus: str = ""
+    eligibility: EligibilityAssessment = Field(default_factory=EligibilityAssessment)
+    evidence_bullet_ids: dict[str, list[str]] = Field(default_factory=dict)
+    evidence_gaps: list[str] = Field(default_factory=list)
+    section_order: list[str] = Field(default_factory=list)
     experience_ids: list[str] = Field(default_factory=list)
     research_ids: list[str] = Field(default_factory=list)
     project_ids: list[str] = Field(default_factory=list)

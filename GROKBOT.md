@@ -77,7 +77,9 @@ mv jobs/_acme-swe.yaml jobs/acme-swe.yaml
 | `portal_url` | Application link |
 | `notes` | Anything useful for the writer (referral context, location, etc.) |
 | `template` | `auto` (default), `swe`, `ai`, or `default` |
-| `starts` | e.g. `Summer 2027`, `Fall 2027`, `2027-09`. A start hint for the writer. It does not change the graduation date. |
+| `role_profile` | `auto` (default), `backend`, `frontend`, `full-stack`, `ml`, `simulation`, `compilers`, `embedded`, or `general` |
+| `starts` | Posting's start date, e.g. `Summer 2027`, `Fall 2027`, or `2027-09` |
+| `eligibility` | Explicit requirements such as `ends`, `graduation_earliest`, `graduation_latest`, `degree_required_by_start`, and `return_to_school`. Use `availability_confirmed` only if Colin has confirmed his availability. |
 | `graduation` | Optional. Every role uses `June 2028`. `June 2027` and `Dec. 2027` are rejected. |
 | `questions` | Screening prompts; each needs `prompt`, optional `max_length` |
 

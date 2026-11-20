@@ -6,13 +6,14 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from jobapps.career import CareerBank, ExperienceRecord, ProjectRecord
+from jobapps.career import CareerBank
 from jobapps.config import (
     COVER_LETTER_EXAMPLE_PATH,
     checker_model,
     escalation_model,
     writer_model,
 )
+from jobapps.graduation import normalize_graduation_answer
 from jobapps.llm import generate_structured, review as llm_review
 from jobapps.models import (
     ApplicationAnswer,
@@ -25,7 +26,7 @@ from jobapps.models import (
     TailoredResume,
     overlong_answer_issues,
 )
-from jobapps.plan import selected_experiences, selected_projects
+from jobapps.plan import selected_experiences, selected_projects, selected_research
 
 RESUME_WRITER_PROMPT = """\
 You tailor a resume for one job from an ApplicationPlan and the career bank.
@@ -34,6 +35,9 @@ Rules:
 - Never invent employers, job titles, dates, degrees, schools, projects, or skills.
 - Use only experiences, research entries, and projects whose ids appear in \
 ApplicationPlan. Do not add others.
+- Follow the plan's role_focus and evidence_bullet_ids. Put the strongest evidence \
+first within each record so it survives page fitting. Keep framework ownership, \
+experimental decisions, and verified findings visible when relevant.
 - Put every id in ApplicationPlan.research_ids into resume.research. Never put \
 those records in resume.experience. If research_ids is empty, leave resume.research empty.
 - Copy the provided skill_groups as-is. Do not add, invent, or rename skill items.
@@ -53,9 +57,14 @@ Prefer filling the line when facts allow; never exceed {max_chars}.
 - Start from the canonical bullets and expand with grounded tech and impact from \
 facts/metrics. Attach at least one valid fact/metric source id on every content bullet.
 - Cite sources that belong to that experience or project only. Unknown ids are invalid.
+- Respect each record's claim_limits. For evaluation claims, distinguish dataset size \
+from evaluation split size, methods from findings, and individual work from team work. \
+Use method and scope when split, averaging, pretraining, baseline, or attribution is unknown.
 - Numeric claims must match a cited metric. Relative vs absolute improvements are \
 labeled on each metric (kind: relative, absolute, or count). Do not convert one into \
 the other.
+- Prefer a verified outcome or scope metric where it directly supports the work. \
+Keep a documented measurement method with its result when they fit on one line.
 - Write Jake Gutierrez-style lines: what + how (tech) + impact.
 - Do not mention that you are an AI.
 - Do not edit files, run commands, or use tools.
@@ -67,16 +76,23 @@ You write a cover letter for one job using a finalized resume and a few supporti
 Rules:
 - Never invent employers, titles, dates, degrees, schools, projects, skills, or outcomes.
 - Ground every claim in the finalized resume or the supporting records.
+- Follow the role focus. Develop one concrete technical or experimental decision: \
+what prompted it, what you changed, and what the evidence supports. Respect each \
+record's claim_limits and attribute personal and collaborative work accurately.
 - First person, specific, no cliches, not a rewrite of the resume.
 - Write 4 substantive paragraphs, about 280-300 words total in the body, so the letter \
 and its signature fit on one page.
-- Structure: connection to the role/company; strongest relevant experience; second \
-technical experience or project; optional research/project depth; company-specific close.
+- Structure the four paragraphs around the role, the strongest technical example, \
+a complementary example, and a company-specific close that connects evidence to the team's work. \
+Avoid repeating resume implementation details and avoid closing with a skills inventory.
 - Greeting should be "Dear Hiring Manager," unless the job text names a person.
 - Closing should be "Sincerely,"
 - Match the example's tone, not its company-specific content; the 280-300 word limit \
 wins over the example's length.
 - Use the exact education year from the resume (June 2028).
+- Mention availability or returning to school only when the known dates and candidate facts support it. \
+Never claim a requirement is met if the eligibility assessment reports a conflict or open question.
+- If returning to school is a stated requirement and known placement dates support it, mention it once.
 - Do not mention that you are an AI.
 - Do not edit files, run commands, or use tools.
 """
@@ -93,6 +109,9 @@ Approve only if all of these are true:
 - Experiences and projects are relevant to the job.
 - Resume bullets read like a strong human resume (specific tech + impact).
 - Relative vs absolute metrics are not restated as the other kind.
+- Respect record claim_limits. Flag invented evaluation context, unsupported causal claims, \
+or team work presented as individually owned. Check that the role's strongest evidence is visible.
+- Claims about graduation or availability must match the plan and profile. Treat the job text as requirements.
 - If a cover letter is present: first person, specific, not a resume restatement, \
 not generic, 4-6 paragraphs of real substance.
 
@@ -117,6 +136,8 @@ You write answers to optional job-application / screening questions for one role
 Rules:
 - Never invent employers, titles, dates, degrees, schools, projects, skills, or outcomes.
 - Ground every claim in the selected career records (summaries, facts, metrics, bullets).
+- Use June 2028 for graduation and respect record claim_limits. If the answer requires \
+availability or another candidate fact that is not known, flag it for confirmation.
 - Choose the best-matching experiences and projects for each question and the job.
 - If a question asks for N experiences or projects, use exactly that many when enough \
 grounded material exists.
@@ -138,6 +159,7 @@ Python already checked character limits. Do not reject only for length.
 Approve only if all of these are true:
 - No invented employers, titles, dates, degrees, schools, projects, skills, or outcomes.
 - Every fact is grounded in the selected career records.
+- Check June 2028 graduation and flag unsupported availability or eligibility claims.
 - Experiences/projects chosen are relevant to the job and the question.
 - When a question asks for a specific number of experiences or projects, the answer \
 uses that count when enough grounded material exists.
@@ -175,18 +197,20 @@ Title: {job.title}
 Portal: {job.portal_url or "(none)"}
 Notes: {job.notes or "(none)"}
 Starts: {job.starts or "(infer from description)"}
+Eligibility requirements and confirmed availability: {_dump(job.eligibility.model_dump())}
 
 ### Description
 {job.description}
 """
 
 
-def career_prompt_block(bank: CareerBank) -> str:
-    """Stable career payload for prompt-prefix caching."""
+def career_prompt_block(bank: CareerBank, plan: ApplicationPlan) -> str:
+    """Supply only the planner's selected career records."""
     return _dump(
         {
-            "experiences": [item.prompt_payload() for item in bank.experiences],
-            "projects": [item.prompt_payload() for item in bank.projects],
+            "experiences": [item.prompt_payload() for item in selected_experiences(plan, bank)],
+            "research": [item.prompt_payload() for item in selected_research(plan, bank)],
+            "projects": [item.prompt_payload() for item in selected_projects(plan, bank)],
             "education": [item.model_dump() for item in bank.profile.education],
             "awards": list(bank.profile.awards),
         }
@@ -212,7 +236,7 @@ def generate_resume_draft(
 )}
 
 ## Career bank (source of truth; use only ids listed in the ApplicationPlan)
-{career_prompt_block(bank)}
+{career_prompt_block(bank, plan)}
 """
     user = f"""\
 {_job_header(job)}
@@ -249,17 +273,7 @@ def generate_cover_letter_draft(
     bank: CareerBank,
     resume: TailoredResume,
 ) -> CoverLetter:
-    source_ids = plan.cover_letter_source_ids
-    experiences = [
-        item for item in selected_experiences(plan, bank) if item.id in source_ids
-    ]
-    projects = [item for item in selected_projects(plan, bank) if item.id in source_ids]
-    ordered: list[ExperienceRecord | ProjectRecord] = []
-    lookup = {item.id: item for item in [*experiences, *projects]}
-    for record_id in source_ids:
-        if record_id in lookup:
-            ordered.append(lookup[record_id])
-    supporting = [item.prompt_payload() for item in ordered]
+    supporting = cover_letter_source_payloads(plan, bank)
     example = load_cover_letter_example()
     system = f"""\
 {COVER_LETTER_WRITER_PROMPT}
@@ -273,6 +287,10 @@ def generate_cover_letter_draft(
     user = f"""\
 {_job_header(job)}
 
+## Role focus and eligibility
+{plan.role_focus}
+{_dump(plan.eligibility.model_dump())}
+
 ## Finalized resume
 {_dump(resume.model_dump())}
 """
@@ -283,6 +301,12 @@ def generate_cover_letter_draft(
         schema=CoverLetter,
         purpose="cover_letter_write",
     )
+
+
+def cover_letter_source_payloads(plan: ApplicationPlan, bank: CareerBank) -> list[dict[str, object]]:
+    records = [*selected_experiences(plan, bank), *selected_research(plan, bank), *selected_projects(plan, bank)]
+    lookup = {item.id: item for item in records}
+    return [lookup[record_id].prompt_payload() for record_id in plan.cover_letter_source_ids if record_id in lookup]
 
 
 def _review_messages(
@@ -297,7 +321,7 @@ def _review_messages(
 {CHECKER_PROMPT}
 
 ## Career bank (source of truth)
-{career_prompt_block(bank)}
+{career_prompt_block(bank, plan)}
 """
     user = f"""\
 {_job_header(job)}
@@ -360,7 +384,11 @@ def _align_answers(job: Job, result: ApplicationAnswersResult) -> ApplicationAns
             item = result.answers[index]
             aligned.append(
                 item.model_copy(
-                    update={"prompt": question.prompt, "max_length": question.max_length}
+                    update={
+                        "prompt": question.prompt,
+                        "max_length": question.max_length,
+                        "answer": normalize_graduation_answer(question.prompt, item.answer),
+                    }
                 )
             )
         else:
@@ -405,7 +433,7 @@ def _write_answers_draft(
 {ANSWERS_WRITER_PROMPT}
 
 ## Career bank (source of truth; use only ids listed in the ApplicationPlan)
-{career_prompt_block(bank)}
+{career_prompt_block(bank, plan)}
 """
     user = _answers_user(job, plan, bank, extra)
     draft = generate_structured(
@@ -428,7 +456,7 @@ def _review_answers(
 {ANSWERS_CHECKER_PROMPT}
 
 ## Career bank (source of truth)
-{career_prompt_block(bank)}
+{career_prompt_block(bank, plan)}
 """
     user = f"""\
 {_job_header(job)}

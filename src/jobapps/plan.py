@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
-from jobapps.career import CareerBank, ExperienceRecord, ProjectRecord
-from jobapps.models import ApplicationPlan, Job, LayoutBudget, RankedSelection
+from jobapps.career import CanonicalBullet, CareerBank, ExperienceRecord, ProjectRecord
+from jobapps.eligibility import assess_eligibility
+from jobapps.models import ApplicationPlan, Job, LayoutBudget, RankedSelection, RoleProfile, is_stack_bullet
+from jobapps.profiles import EVIDENCE_TERMS, ROLE_FOCI, SPECIALIZED_REQUIREMENTS, normalized_words, select_role_profile
 from jobapps.ranking import (
     append_ranking_log,
     rank_experiences,
     rank_projects,
+    score_record_detailed,
     select_courses,
     select_ranked,
+    select_profile_skills,
     select_skills,
     select_template,
+    tokenize,
 )
 
 
@@ -47,52 +52,69 @@ def _selections(ranked_items, selected_ids: list[str]) -> list[RankedSelection]:
     return selections
 
 
+def _profile_layout(template: str, profile: RoleProfile, layout: LayoutBudget | None) -> LayoutBudget:
+    budget = layout_for_template(template, layout)
+    if layout is not None or profile == "general":
+        return budget
+    if profile == "ml":
+        return budget.model_copy(update={
+            "min_experiences": 1, "max_experiences": 2, "min_experience_bullets": 1,
+            "max_experience_bullets": 2, "project_bullets": 3, "max_research_bullets": 4,
+        })
+    if profile in {"simulation", "compilers", "embedded"}:
+        return budget.model_copy(update={
+            "min_experiences": 1, "max_experiences": 2, "min_experience_bullets": 1,
+            "max_experience_bullets": 2, "min_projects": 1,
+        })
+    return budget.model_copy(update={"min_experiences": 2, "max_experiences": 3, "min_projects": 1})
+
+
+def _evidence_order(job: Job, profile: RoleProfile, record: ExperienceRecord | ProjectRecord) -> list[str]:
+    terms = [normalized_words(term) for term in EVIDENCE_TERMS[profile]]
+    job_tokens = tokenize(job.title + " " + job.description)
+    sources = {item.id: item.text for item in [*record.facts, *record.metrics]}
+    lead_bullet = record.lead_bullet if isinstance(record, ExperienceRecord) else ""
+
+    def priority(bullet: CanonicalBullet) -> tuple[bool, int]:
+        proof = " ".join([bullet.text, *(sources[sid] for sid in bullet.sources)])
+        proof_words = normalized_words(proof)
+        matches = sum(term in proof_words for term in terms)
+        return bullet.id == lead_bullet, 3 * matches + len(tokenize(proof) & job_tokens)
+
+    bullets = [bullet for bullet in record.bullets if not is_stack_bullet(bullet.text)]
+    return [bullet.id for bullet in sorted(bullets, key=priority, reverse=True)]
+
+
+def _evidence_gaps(job: Job, profile: RoleProfile, bank: CareerBank) -> list[str]:
+    requirements = SPECIALIZED_REQUIREMENTS.get(profile, ())
+    if not requirements:
+        return []
+    job_words = normalized_words(f"{job.title} {job.description}")
+    evidence = normalized_words(" ".join(
+        text for record in [*bank.experiences, *bank.projects]
+        for text in [*record.technologies, *(fact.text for fact in record.facts)]
+    ))
+    return [term for term in requirements if normalized_words(term) in job_words and normalized_words(term) not in evidence]
+
+
 def build_application_plan(
     job: Job,
     bank: CareerBank,
     layout: LayoutBudget | None = None,
     reuse: ApplicationPlan | None = None,
+    *,
+    log_ranking: bool = True,
 ) -> ApplicationPlan:
-    template, reason, _auto = select_template(job)
-    budget = layout_for_template(template, layout)
-    research_ids = [item.id for item in bank.research_experiences()]
-
-    if reuse is not None and reuse.template == template:
-        blocked = set(research_ids)
-        experience_ids = [record_id for record_id in reuse.experience_ids if record_id not in blocked]
-        priorities = [record_id for record_id in reuse.resume_priorities if record_id not in blocked]
-        for record_id in research_ids:
-            if record_id not in priorities:
-                priorities.append(record_id)
-        coursework = list(reuse.coursework) or select_courses(
-            bank.courses, template, max_count=budget.max_courses
-        )
-        plan = reuse.model_copy(
-            update={
-                "cover_letter": job.cover_letter,
-                "template_reason": f"{reason} Reused ranking from a similar posting.",
-                "experience_ids": experience_ids,
-                "research_ids": research_ids,
-                "coursework": coursework,
-                "layout": budget,
-                "resume_priorities": priorities,
-                "experience_scores": [
-                    item for item in reuse.experience_scores if item.record_id not in blocked
-                ],
-            }
-        )
-        append_ranking_log(
-            job,
-            rank_experiences(job, bank, template),
-            rank_projects(job, bank, template),
-            plan.experience_ids,
-            plan.project_ids,
-            reused=True,
-        )
-        return plan
-
-    exp_ranked = rank_experiences(job, bank, template)
-    proj_ranked = rank_projects(job, bank, template)
+    template, reason, auto = select_template(job)
+    profile = select_role_profile(job, template)
+    focus = ROLE_FOCI[profile]
+    if auto and profile != "general":
+        template, reason = focus.template, f"Selected the {profile} role profile."
+    budget = _profile_layout(template, profile, layout)
+    research = bank.research_experiences()
+    research_ids = [item.id for item in research]
+    exp_ranked = rank_experiences(job, bank, template, profile)
+    proj_ranked = rank_projects(job, bank, template, profile)
 
     exp_selected = select_ranked(
         exp_ranked,
@@ -107,25 +129,46 @@ def build_application_plan(
     experience_ids = [item.record_id for item in exp_selected]
     project_ids = [item.record_id for item in proj_selected]
 
-    # Highest relevance first; trim drops from the end.
-    resume_priorities = [*experience_ids, *project_ids, *research_ids]
+    sections = {"experience": experience_ids, "research": research_ids, "projects": project_ids}
+    section_order = focus.section_order
+    if profile == "general" and template == "ai":
+        section_order = ("research", "experience", "projects")
+    resume_priorities = [item for section in section_order for item in sections[section]]
+    records = [bank.record_by_id(record_id) for record_id in resume_priorities]
+    ranked = sorted(
+        (score_record_detailed(job, item, template, profile) for item in records),
+        key=lambda item: item.score,
+        reverse=True,
+    )
+    cover_sources = list(dict.fromkeys([
+        *resume_priorities[:1], *experience_ids[:1], *(item.record_id for item in ranked),
+    ]))[:3]
 
-    combined = [
-        *(item.record_id for item in exp_ranked if item.record_id in experience_ids),
-        *(item.record_id for item in proj_ranked if item.record_id in project_ids),
-    ]
-    cover_sources = combined[:3]
-
-    skill_groups = select_skills(job, bank.skills, template)
-    if len(skill_groups) > budget.max_skill_groups:
-        skill_groups = skill_groups[: budget.max_skill_groups]
+    if profile == "general":
+        skill_groups = select_skills(job, bank.skills, template)[: budget.max_skill_groups]
+    else:
+        skill_groups = select_profile_skills(job, bank.skills, profile, records, max_groups=budget.max_skill_groups)
+        budget.min_skill_groups = min(budget.min_skill_groups, len(skill_groups))
     coursework = select_courses(bank.courses, template, max_count=budget.max_courses)
-
-    append_ranking_log(job, exp_ranked, proj_ranked, experience_ids, project_ids)
+    reused = (
+        reuse is not None and reuse.template == template and reuse.role_profile == profile
+        and reuse.experience_ids == experience_ids and reuse.project_ids == project_ids
+        and reuse.skill_groups == skill_groups
+    )
+    if reused:
+        reason += " Reused ranking from a similar posting."
+    if log_ranking:
+        append_ranking_log(job, exp_ranked, proj_ranked, experience_ids, project_ids, reused=reused)
 
     return ApplicationPlan(
         template=template,
         template_reason=reason,
+        role_profile=profile,
+        role_focus=focus.emphasis,
+        eligibility=assess_eligibility(job),
+        evidence_bullet_ids={record.id: _evidence_order(job, profile, record) for record in records},
+        evidence_gaps=_evidence_gaps(job, profile, bank),
+        section_order=list(section_order),
         experience_ids=experience_ids,
         research_ids=research_ids,
         project_ids=project_ids,

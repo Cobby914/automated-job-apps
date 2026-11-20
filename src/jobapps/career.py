@@ -85,6 +85,8 @@ class ExperienceRecord(BaseModel):
     end: str = ""
     section: SectionKind = "experience"
     summary: str = ""
+    claim_limits: list[str] = Field(default_factory=list)
+    lead_bullet: str = ""
 
     @field_validator("section", mode="before")
     @classmethod
@@ -121,6 +123,7 @@ class ExperienceRecord(BaseModel):
             "end": self.end,
             "section": self.section,
             "summary": self.summary,
+            "claim_limits": self.claim_limits,
             "technologies": self.technologies,
             "facts": [item.model_dump() for item in self.facts],
             "metrics": [item.model_dump() for item in self.metrics],
@@ -135,6 +138,7 @@ class ProjectRecord(BaseModel):
     start: str = ""
     end: str = ""
     summary: str = ""
+    claim_limits: list[str] = Field(default_factory=list)
     technologies: list[str] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
     domains: list[str] = Field(default_factory=list)
@@ -165,6 +169,7 @@ class ProjectRecord(BaseModel):
             "start": self.start,
             "end": self.end,
             "summary": self.summary,
+            "claim_limits": self.claim_limits,
             "technologies": self.technologies,
             "stack": self.stack,
             "facts": [item.model_dump() for item in self.facts],
@@ -273,6 +278,13 @@ def _validate_unique_ids(bank: CareerBank) -> None:
 
 def _validate_canonical_sources(bank: CareerBank) -> None:
     errors: list[str] = []
+    for record in bank.experiences:
+        if record.lead_bullet and not any(
+            bullet.id == record.lead_bullet and bullet.sources
+            and not bullet.text.strip().lower().startswith("stack:")
+            for bullet in record.bullets
+        ):
+            errors.append(f"{record.id} lead_bullet must name a sourced content bullet on that record")
     for record in [*bank.experiences, *bank.projects]:
         known = record.fact_metric_ids()
         for bullet in record.bullets:

@@ -10,8 +10,8 @@ Writing, review, and repair go through `src/jobapps/llm.py`. Callers never branc
 Job YAML
   → duplicate / near-duplicate fingerprint (skip if already processed)
   → optional plan reuse for a similar same-company posting
-  → ApplicationPlan (template, ranked ids, priorities, match explanations, skill whitelist)
-  → Resume draft (LLM, selected records only, cached career prefix)
+  → ApplicationPlan (role profile, eligibility, evidence priorities, supported skills)
+  → Resume draft (LLM, selected records only)
   → Python validation (length, skills, source IDs, numeric claims vs metric sources)
   → Semantic review (cheap checker, escalate only on issues)
   → Targeted repair of located bullets/paragraphs (hard retry budget)
@@ -49,6 +49,8 @@ A PDF failure restarts from rendering. A Notion failure does not regenerate the 
 | `connections/connections.yaml` | People who could refer you, keyed by company |
 
 Metrics must declare `kind: absolute`, `relative`, or `count` so generators cannot turn a 30% relative gain into an absolute score, or F1 0.40→0.70 into “70% improvement.” Canonical bullets may only cite facts/metrics on that same record.
+
+Use `claim_limits` to record attribution, evaluation context, and gaps in the evidence. Add an evaluation score to `metrics` once its protocol and interpretation have been verified. ScaleSense uses a sourced `lead_bullet` to keep framework ownership visible in every role profile.
 
 `resume_additions/` is leftover notes and is not loaded by the generator.
 
@@ -96,17 +98,27 @@ notes: ""
 
 A copy lives at `jobs/samples/stripe-backend.yaml`.
 
-Optional: `template: auto` (default) scores the job description with token/phrase matching and picks `swe`, `ai`, or `default`. Set `template: swe`, `template: ai`, or `template: default` to force a track.
+The planner chooses a role profile from the title and job description. Profiles include `backend`, `frontend`, `full-stack`, `ml`, `simulation`, `compilers`, `embedded`, and `general`. Set `role_profile` to override that choice. Profiles change which records and bullets lead, how much space each section gets, and which demonstrated skills appear. `template: swe`, `template: ai`, or `template: default` overrides the template family.
 
 Set `cover_letter: false` to skip cover-letter generation, review, and PDF.
 
-Graduation date is **June 2028** for every role: internships, co-ops, new-grad,
-full-time, and postings with no start date. `June 2027` and `Dec. 2027` are
-rejected, including as an explicit override. Optional fields:
+Every application uses **June 2028** for graduation. If you include a `graduation` field, use `June 2028`. Use `starts` and `eligibility` to record posting requirements and known availability. Dates accept `YYYY-MM`, a month and year, or a season and year. Omit `availability_confirmed` until the candidate has confirmed the placement period.
 
 ```yaml
-starts: Summer 2027
-graduation: June 2028
+starts: Spring 2027
+eligibility:
+  ends: August 2027
+  graduation_earliest: December 2027
+  graduation_latest: June 2029
+  return_to_school: true
+  # degree_required_by_start: true  # For postings with this requirement
+  # availability_confirmed: true  # Once the candidate confirms availability
+```
+
+Preview the plan without model calls. It reports date conflicts, availability questions, and gaps for specific compiler or embedded requirements. Generation still runs for flagged jobs and marks eligibility findings for manual review.
+
+```bash
+python -m jobapps plan jobs/samples/stripe-backend.yaml
 ```
 
 Optional screening / portal questions — answers are grounded in selected career records, written to `materials/answers.md`, and checkpointed so a later Notion/PDF failure does not regenerate them:
@@ -152,6 +164,15 @@ output/2026-08-25_Stripe-Backend-Engineer/
   meta/answers.json
   meta/meta.yaml               # pipeline metrics, cost, manual-review flag
 ```
+
+`meta/meta.yaml` also records the chosen profile, eligibility findings, and SHA-256 version of the generated PDF. To record a submission, use `--resume path/to/submitted.pdf` or use `--generated-resume` if you submitted the exact file in that output folder.
+
+```bash
+python -m jobapps record-outcome output/2026-08-25_Stripe-Backend-Engineer applied --generated-resume
+python -m jobapps record-outcome output/2026-08-25_Stripe-Backend-Engineer rejected --stage screening
+```
+
+Outcome events are stored locally under `meta/outcomes/`. Rejection stages include `eligibility`, `screening`, `assessment`, `interview`, `offer`, and `unknown`. Use `unknown` when the employer's response gives no stage. If the submitted file is unverified, omit the PDF argument when recording the submission. Notion setup includes fields for generated and submitted versions and rejection stage. The pipeline fills the generated version when that column exists. Enter submission details and outcomes in Notion if you also track them there.
 
 Shared telemetry (gitignored under `output/`):
 

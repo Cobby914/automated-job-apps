@@ -288,12 +288,16 @@ def render_documents(
     output_dir: Path,
     template_name: str = "default",
     compile_pdf: bool = True,
+    *,
+    section_order: list[str] | None = None,
 ) -> tuple[Path, Path | None]:
     output_dir.mkdir(parents=True, exist_ok=True)
     resume_template = _resolve_template(RESUME_TEMPLATES_DIR, template_name)
     if not (RESUME_TEMPLATES_DIR / resume_template).is_file():
         raise FileNotFoundError(f"Missing resume template: {RESUME_TEMPLATES_DIR / resume_template}")
 
+    research_first = template_name.strip().casefold() == "ai"
+    default_order = ["research", "experience", "projects"] if research_first else ["experience", "research", "projects"]
     context = {
         "contact": _contact_context(contact),
         "resume": _resume_context(resume),
@@ -306,7 +310,8 @@ def render_documents(
             "company": escape_latex(job.company),
             "title": escape_latex(job.title),
         },
-        "research_first": template_name.strip().casefold() == "ai",
+        "research_first": research_first,
+        "section_order": section_order or default_order,
     }
 
     resume_tex = output_dir / "resume.tex"

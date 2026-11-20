@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from jobapps.career import CanonicalBullet, Metric, _validate_canonical_sources, load_career_bank
-from jobapps.models import numeric_claim_tokens
+from jobapps.models import numeric_claim_tokens, skill_is_allowed
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,9 +53,10 @@ class CareerBankTests(unittest.TestCase):
 
     def test_yaml_skills_whitelist(self) -> None:
         allowed = self.bank.skills.allowed_names()
-        for name in ("python", "c/c++", "linux/unix", "pytorch", "carla", "posix", "canvas api", "sumo"):
+        for name in ("python", "c", "c++", "linux/unix", "pytorch", "carla", "posix", "canvas api", "sumo"):
             self.assertIn(name, allowed, name)
         self.assertNotIn("kubernetes", allowed)
+        self.assertTrue(skill_is_allowed("C/C++", allowed))
 
     def test_metrics_declare_kind(self) -> None:
         for record in [*self.bank.experiences, *self.bank.projects]:
@@ -99,10 +100,16 @@ class CareerBankTests(unittest.TestCase):
         tena = self.bank.experience_by_id()["tena"]
         self.assertEqual(tena.metrics[0].kind, "relative")
         self.assertIn("30%", tena.metrics[0].text)
-        genome = self.bank.project_by_id()["genome-sequencing"]
-        self.assertEqual(genome.metrics[0].kind, "absolute")
-        self.assertIn("0.40", genome.metrics[0].text)
-        self.assertIn("0.70", genome.metrics[0].text)
+        lending = self.bank.experience_by_id()["mk-lending"]
+        self.assertEqual(lending.metrics[0].kind, "absolute")
+
+    def test_ml_scores_are_withheld_without_evaluation_context(self) -> None:
+        for record_id in ("genome-sequencing", "tumor-classification"):
+            with self.subTest(record_id=record_id):
+                project = self.bank.project_by_id()[record_id]
+                self.assertEqual(project.metrics, [])
+                self.assertTrue(project.claim_limits)
+                self.assertGreaterEqual(len(project.content_bullets()), 3)
 
     def test_metric_requires_kind(self) -> None:
         with self.assertRaises(ValueError):

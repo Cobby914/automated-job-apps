@@ -63,6 +63,42 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(reused.skill_groups, original.skill_groups)
         self.assertIn("reused", reused.template_reason.casefold())
 
+    def test_ml_plan_prioritizes_research_and_methods(self) -> None:
+        job = Job(
+            company="Example",
+            title="2027 Machine Learning Engineer Internship, Maritime Digital Production",
+            description="Prepare manufacturing datasets, build prototype pipelines, and document model evaluation and limitations.",
+        )
+        plan = build_application_plan(job, self.bank, log_ranking=False)
+        self.assertEqual(plan.role_profile, "ml")
+        self.assertEqual(plan.section_order, ["research", "projects", "experience"])
+        self.assertEqual(set(plan.project_ids), {"tumor-classification", "genome-sequencing"})
+        self.assertEqual(plan.experience_ids[0], "mk-lending")
+        self.assertEqual(plan.cover_letter_source_ids[:2], ["uci-scalesense", "mk-lending"])
+        self.assertEqual(plan.evidence_bullet_ids["uci-scalesense"][0], "uci-scalesense.bullet.1")
+        self.assertLessEqual(plan.layout.max_experiences * plan.layout.max_experience_bullets, 4)
+        self.assertEqual(plan.layout.project_bullets, 3)
+        self.assertEqual(sum("pandas" in group.items for group in plan.skill_groups), 1)
+        self.assertTrue(any("DuckDB" in group.items for group in plan.skill_groups))
+
+    def test_other_profiles_have_distinct_evidence_and_surface_specialized_gaps(self) -> None:
+        cases = (
+            ("Backend Engineer", "Build REST APIs in Node.js and PostgreSQL.", "backend", "canvas-notion", "experience", []),
+            ("Frontend Engineer", "Build accessible React interfaces.", "frontend", "personal-website", "experience", []),
+            ("Full-Stack Engineer", "Ship dashboards, APIs, and auth.", "full-stack", "reel-in", "experience", []),
+            ("Simulation Engineer", "Build repeatable CARLA scenarios.", "simulation", "unity-rl", "research", []),
+            ("Compiler Backend Engineer", "Develop LLVM code generation.", "compilers", "unix-shell", "projects", ["LLVM", "code generation"]),
+            ("Flight Software Intern", "Develop embedded firmware using RTOS.", "embedded", "smart-step", "projects", ["RTOS", "flight software"]),
+        )
+        for title, description, profile, project, section, gaps in cases:
+            with self.subTest(profile=profile):
+                job = Job(company="Example", title=title, description=description)
+                plan = build_application_plan(job, self.bank, log_ranking=False)
+                self.assertEqual(plan.role_profile, profile)
+                self.assertIn(project, plan.project_ids)
+                self.assertEqual(plan.section_order[0], section)
+                self.assertEqual(plan.evidence_gaps, gaps)
+
 
 if __name__ == "__main__":
     unittest.main()

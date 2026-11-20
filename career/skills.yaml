@@ -116,7 +116,7 @@ categories:
 
 recommended:
   - category: Languages
-    items: Python, C/C++, C#, Java, TypeScript, JavaScript, SQL
+    items: Python, C, C++, C#, Java, TypeScript, JavaScript, SQL
   - category: Backend/Data
     items: Node.js, Express, PostgreSQL, REST APIs, Firebase, DuckDB
   - category: AI/ML

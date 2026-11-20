@@ -19,9 +19,11 @@ from jobapps.models import (
     AUTO_TEMPLATE_ALIASES,
     RESUME_TEMPLATE_NAMES,
     Job,
+    RoleProfile,
     SkillGroup,
     split_skill_items,
 )
+from jobapps.profiles import ROLE_FOCI
 
 _TOKEN_RE = re.compile(r"[a-z0-9+#]+")
 
@@ -259,7 +261,8 @@ def _tech_hit(tech: str, job_tokens: set[str], blob: str) -> bool:
 
 
 def score_record_detailed(
-    job: Job, record: ExperienceRecord | ProjectRecord, template: str
+    job: Job, record: ExperienceRecord | ProjectRecord, template: str,
+    role_profile: RoleProfile = "general",
 ) -> RankedItem:
     hay = _record_corpus(record).casefold()
     blob = job_text(job).casefold()
@@ -283,12 +286,16 @@ def score_record_detailed(
             domain_hits += 1
             matched.append(domain)
     track_bonus = 3.0 if template in {track.casefold() for track in record.tracks} else 0.0
-    score = float(overlap + tech_hits + tag_hits + domain_hits + track_bonus)
+    evidence = ROLE_FOCI[role_profile].evidence
+    evidence_bonus = max(6, 22 - 3 * evidence.index(record.id)) if record.id in evidence else 0
+    score = float(overlap + tech_hits + tag_hits + domain_hits + track_bonus + evidence_bonus)
     kind = "experience" if isinstance(record, ExperienceRecord) else "project"
     if matched:
         explanation = f"{record.id}: matched {', '.join(matched)}"
     else:
         explanation = f"{record.id}: token overlap {overlap}"
+    if evidence_bonus:
+        explanation += f". Verified evidence for the {role_profile} profile."
     return RankedItem(
         record_id=record.id,
         score=score,
@@ -302,16 +309,16 @@ def score_record(job: Job, record: ExperienceRecord | ProjectRecord, template: s
     return score_record_detailed(job, record, template).score
 
 
-def rank_experiences(job: Job, bank: CareerBank, template: str) -> list[RankedItem]:
+def rank_experiences(job: Job, bank: CareerBank, template: str, role_profile: RoleProfile = "general") -> list[RankedItem]:
     ranked = [
-        score_record_detailed(job, record, template) for record in bank.work_experiences()
+        score_record_detailed(job, record, template, role_profile) for record in bank.work_experiences()
     ]
     ranked.sort(key=lambda item: (-item.score, item.record_id))
     return ranked
 
 
-def rank_projects(job: Job, bank: CareerBank, template: str) -> list[RankedItem]:
-    ranked = [score_record_detailed(job, record, template) for record in bank.projects]
+def rank_projects(job: Job, bank: CareerBank, template: str, role_profile: RoleProfile = "general") -> list[RankedItem]:
+    ranked = [score_record_detailed(job, record, template, role_profile) for record in bank.projects]
     ranked.sort(key=lambda item: (-item.score, item.record_id))
     return ranked
 
@@ -455,6 +462,62 @@ def select_skills(job: Job, skills: SkillsInventory, template: str) -> list[Skil
     if len(full) >= 3:
         compacted = full
     return compacted[:5]
+
+
+def select_profile_skills(
+    job: Job,
+    skills: SkillsInventory,
+    role_profile: RoleProfile,
+    records: list[ExperienceRecord | ProjectRecord],
+    *,
+    max_groups: int,
+) -> list[SkillGroup]:
+    """Use selected records as evidence and prioritize skills relevant to the role."""
+    focus = ROLE_FOCI[role_profile]
+    blob = job_text(job).casefold()
+    job_tokens = tokenize(blob)
+    candidates: dict[str, list[tuple[int, str]]] = {}
+    evidence: dict[str, int] = {}
+    for record in records:
+        for tech in record.technologies:
+            key = _normalize_skill(tech)
+            if key in {"linux", "unix"}:
+                key = "linux/unix"
+            evidence.setdefault(key, len(evidence))
+    for heading, skill in skills.all_skill_items():
+        key = _normalize_skill(skill)
+        if key not in evidence:
+            continue
+        category = _compact_category(heading)
+        if heading == "Autonomy & Simulation" or skill == "SUMO":
+            category = "Simulation"
+        if skill == "pandas":
+            category = "Backend/Data"
+        if skill == "POSIX":
+            category = "Systems/Tools"
+        if skill in {"Grad-CAM", "PointNet", "RadarGNN", "TensorBoard"}:
+            category = "AI/ML"
+        priority = evidence[key] - (len(evidence) if _tech_hit(skill, job_tokens, blob) else 0)
+        candidates.setdefault(category, []).append((priority, skill))
+
+    categories = dict.fromkeys((*focus.skill_categories, *candidates))
+    used: set[str] = set()
+    groups: list[SkillGroup] = []
+    for category in categories:
+        names: list[str] = []
+        for _, skill in sorted(candidates.get(category, [])):
+            key = _normalize_skill(skill)
+            if key in used:
+                continue
+            used.add(key)
+            names.append(skill)
+            if len(names) == MAX_SKILLS_PER_GROUP:
+                break
+        if names:
+            groups.append(SkillGroup(category=category, items=", ".join(names)))
+        if len(groups) >= max_groups:
+            break
+    return groups
 
 
 def append_ranking_log(

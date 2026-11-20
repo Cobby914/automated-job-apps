@@ -14,6 +14,7 @@ from jobapps.config import COVER_LETTER_EXAMPLES_DIR, WRITING_SAMPLES_DIR
 from jobapps.graduation import (
     GRADUATION_JUNE_2028,
     apply_graduation,
+    normalize_graduation_answer,
     resolve_graduation_date,
     rewrite_graduation_mentions,
 )
@@ -49,6 +50,10 @@ from jobapps.pipeline import ensure_output_tree, output_dir_for, slug
 ROOT = Path(__file__).resolve().parents[1]
 
 class GraduationTests(unittest.TestCase):
+    def test_normalizes_direct_graduation_answers(self) -> None:
+        self.assertEqual(normalize_graduation_answer("What is your expected graduation date?", "Dec. 2027"), "June 2028")
+        self.assertEqual(normalize_graduation_answer("When can you start?", "June 2027"), "June 2027")
+
     def _job(self, **kwargs: object) -> Job:
         base = {
             "company": "Acme",
@@ -90,18 +95,18 @@ class GraduationTests(unittest.TestCase):
 
     def test_rewrites_cover_letter_mentions(self) -> None:
         text = rewrite_graduation_mentions(
-            "I am graduating in June 2027 and also mentioned December 2027.",
+            "I am graduating in December 2027 and can start in June 2027.",
             GRADUATION_JUNE_2028,
         )
         self.assertEqual(
             text,
-            "I am graduating in June 2028 and also mentioned June 2028.",
+            "I am graduating in June 2028 and can start in June 2027.",
         )
         later = rewrite_graduation_mentions(
-            "I graduate in June 2028, not December 2028.",
+            "My December 2027 graduation leaves time for another internship.",
             GRADUATION_JUNE_2028,
         )
-        self.assertEqual(later, "I graduate in June 2028, not June 2028.")
+        self.assertEqual(later, "My June 2028 graduation leaves time for another internship.")
 
     def test_apply_graduation_updates_resume_and_letter(self) -> None:
         materials = GenerationResult(
@@ -409,6 +414,19 @@ questions:
                 default_text.index("\\section{Research}"),
                 default_text.index("\\section{Projects}"),
             )
+            ml_tex, _cover = render_documents(
+                job,
+                ai.contact,
+                ai_tailored,
+                None,
+                Path(tmp) / "ml",
+                template_name="ai",
+                compile_pdf=False,
+                section_order=["research", "projects", "experience"],
+            )
+            ml_text = ml_tex.read_text(encoding="utf-8")
+            self.assertLess(ml_text.index("\\section{Research}"), ml_text.index("\\section{Projects}"))
+            self.assertLess(ml_text.index("\\section{Projects}"), ml_text.index("\\section{Experience}"))
 
     def test_resume_context_exposes_project_stack(self) -> None:
         from jobapps.latex import _resume_context

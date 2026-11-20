@@ -17,32 +17,30 @@
   summary: >
     Built a machine-learning and data-engineering pipeline for genetic variant
     classification using Python, DuckDB, pandas, PyTorch, and scikit-learn.
-    Combined the Humsavar and dbNSFP 5.3a datasets, then trained neural-network
-    classification models. Improving the dataset and feature pipeline raised
-    downstream F1 substantially without relying only on architecture changes.
+    Combined Humsavar and dbNSFP, then trained neural-network classifiers on the
+    resulting data.
+  claim_limits:
+    - The available notes do not establish the evaluation protocol or isolate the effect of joining the datasets. Omit the reported F1 values and any causal improvement claim until verified.
   facts:
     - id: genome-sequencing.fact.1
       text: Built a machine-learning and data-engineering pipeline for genetic variant classification using Python, DuckDB, pandas, PyTorch, and scikit-learn.
     - id: genome-sequencing.fact.2
-      text: Combined the Humsavar and dbNSFP 5.3a datasets with joining, transformation, preprocessing, and exploratory analysis.
+      text: Joined Humsavar and dbNSFP and performed transformation, preprocessing, and exploratory analysis.
     - id: genome-sequencing.fact.3
       text: Trained neural-network classification models on the resulting dataset.
     - id: genome-sequencing.fact.4
-      text: Demonstrated that improving the underlying dataset and feature pipeline could materially improve downstream model performance rather than relying solely on architecture changes.
-  metrics:
-    - id: genome-sequencing.metric.1
-      kind: absolute
-      text: Improved classification F1 from approximately 0.40 to 0.70 (absolute F1 scores).
+      text: Used pandas and Matplotlib to explore the combined data before model tuning.
+  metrics: []
   bullets:
     - id: genome-sequencing.bullet.1
-      text: Constructed a pipeline conjoining Humsavar and dbNSFP using DuckDB and pandas, raising F1 from 0.40 to 0.70.
-      sources: [genome-sequencing.fact.2, genome-sequencing.metric.1]
+      text: Joined and preprocessed Humsavar and dbNSFP in DuckDB and pandas for genetic-variant classification.
+      sources: [genome-sequencing.fact.1, genome-sequencing.fact.2]
     - id: genome-sequencing.bullet.2
-      text: Contributed data exploration using pandas and Matplotlib, increasing data readability for model tuning.
-      sources: [genome-sequencing.fact.2]
+      text: Used pandas and Matplotlib to explore the combined variant dataset before tuning the classifiers.
+      sources: [genome-sequencing.fact.4]
     - id: genome-sequencing.bullet.3
-      text: Developed a neural network learner using Python, PyTorch, pandas, and scikit-learn with an F1 of 0.70.
-      sources: [genome-sequencing.fact.3, genome-sequencing.metric.1]
+      text: Trained PyTorch neural classifiers on the processed dataset to distinguish genetic variant classes.
+      sources: [genome-sequencing.fact.1, genome-sequencing.fact.3]
     - id: genome-sequencing.bullet.4
       text: "Stack: Python, DuckDB, pandas, PyTorch, scikit-learn."
       sources: []
@@ -71,33 +69,26 @@
     neural-network architecture, ran systematic hyperparameter/grid-search
     experimentation, and implemented Grad-CAM to inspect which image regions
     influenced predictions.
+  claim_limits:
+    - The available notes do not specify the F1 split, averaging, or pretraining, or whether the tuning change was relative or measured in percentage points. The Grad-CAM correlation reference is also unconfirmed. Omit these scores and avoid inferring clinical validity.
   facts:
     - id: tumor-classification.fact.1
       text: Developed a deep-learning pipeline for classifying tumors from medical scan data using Python, PyTorch, scikit-learn, and pandas.
     - id: tumor-classification.fact.2
-      text: Built a residual neural-network architecture and performed systematic hyperparameter experimentation.
+      text: Built a residual neural network and used a hyperparameter grid search to compare model configurations.
     - id: tumor-classification.fact.3
       text: Implemented Grad-CAM to investigate which portions of medical images influenced model predictions.
-  metrics:
-    - id: tumor-classification.metric.1
-      kind: absolute
-      text: Achieved an absolute F1 score of approximately 0.99 (99% F1), not a 99% relative improvement.
-    - id: tumor-classification.metric.2
-      kind: relative
-      text: Hyperparameter/grid-search optimization improved residual-network F1 by approximately 30% relative to the untuned baseline.
-    - id: tumor-classification.metric.3
-      kind: absolute
-      text: Grad-CAM analysis reached approximately 0.67 spatial correlation.
+  metrics: []
   bullets:
     - id: tumor-classification.bullet.1
-      text: Created a residual neural network using scikit-learn, PyTorch, and Python with an F1 score of roughly 99%.
-      sources: [tumor-classification.fact.2, tumor-classification.metric.1]
+      text: Built a PyTorch residual neural network to classify tumors in medical scans.
+      sources: [tumor-classification.fact.1, tumor-classification.fact.2]
     - id: tumor-classification.bullet.2
-      text: Implemented a grid search using pandas, Matplotlib, and PyTorch, improving residual-network F1 by 30% vs the untuned baseline.
-      sources: [tumor-classification.fact.2, tumor-classification.metric.2]
+      text: Compared residual network configurations through a grid search using pandas, Matplotlib, and PyTorch.
+      sources: [tumor-classification.fact.2]
     - id: tumor-classification.bullet.3
-      text: Implemented Grad-CAM for the residual neural network using PyTorch, reaching a spatial correlation of 0.67.
-      sources: [tumor-classification.fact.3, tumor-classification.metric.3]
+      text: Implemented Grad-CAM in PyTorch to inspect which regions of medical scans influenced model predictions.
+      sources: [tumor-classification.fact.1, tumor-classification.fact.3]
     - id: tumor-classification.bullet.4
       text: "Stack: Python, PyTorch, scikit-learn, pandas."
       sources: []
@@ -132,12 +123,15 @@
     - id: canvas-notion.fact.4
       text: Implemented idempotent synchronization using Canvas Assignment IDs so repeated executions updated existing tasks rather than producing duplicates.
     - id: canvas-notion.fact.5
-      text: Used GitHub Actions to automate execution so the synchronization workflow could run without manual intervention.
-  metrics: []
+      text: Used GitHub Actions to run the synchronization workflow on a daily schedule.
+  metrics:
+    - id: canvas-notion.metric.1
+      kind: count
+      text: The GitHub Actions workflow schedules 1 sync per day, as defined in .github/workflows/sync.yml.
   bullets:
     - id: canvas-notion.bullet.1
-      text: Made a Python sync engine to automate Canvas-to-Notion task tracking, using REST APIs and GitHub Actions.
-      sources: [canvas-notion.fact.1, canvas-notion.fact.5]
+      text: Automated daily assignment sync via Canvas and Notion REST APIs using Python and GitHub Actions.
+      sources: [canvas-notion.fact.1, canvas-notion.fact.2, canvas-notion.fact.5, canvas-notion.metric.1]
     - id: canvas-notion.bullet.2
       text: Engineered metadata transformation pipeline to calculate task priority and effort using custom heuristics.
       sources: [canvas-notion.fact.2, canvas-notion.fact.3]
@@ -185,11 +179,11 @@
       text: Components reused by 5+ developers.
   bullets:
     - id: reel-in.bullet.1
-      text: Developed a full-stack platform for students to find projects using JavaScript, TypeScript, CSS, and React.
-      sources: [reel-in.fact.1, reel-in.fact.2]
+      text: Built a React and TypeScript platform for project discovery used by ~50 university students.
+      sources: [reel-in.fact.1, reel-in.fact.2, reel-in.metric.1]
     - id: reel-in.bullet.2
-      text: Created REST API routes for project pages using PostgreSQL, React, and JavaScript, used by about 50 students.
-      sources: [reel-in.fact.2, reel-in.metric.1]
+      text: Built REST API routes backed by PostgreSQL to serve project-page data to the React frontend.
+      sources: [reel-in.fact.2]
     - id: reel-in.bullet.3
       text: Implemented navbar, modals, and cards using React and CSS, reused by 5+ developers across the project team.
       sources: [reel-in.fact.3, reel-in.metric.2]
@@ -239,10 +233,10 @@
       text: Approximately 90% accuracy for the Bluetooth/voice feature in trials (absolute accuracy).
   bullets:
     - id: smart-step.bullet.1
-      text: Created a smart white cane detecting elevation changes and incoming objects using T.O.F and ultrasonic sensors.
-      sources: [smart-step.fact.1, smart-step.fact.2]
+      text: Built a smart cane using ultrasonic and time-of-flight sensors with ~80% obstacle/elevation detection accuracy.
+      sources: [smart-step.fact.1, smart-step.fact.2, smart-step.metric.1]
     - id: smart-step.bullet.2
-      text: Developed a buzzer feedback system for visually impaired users from sensor inputs with low-latency physical testing.
+      text: Converted live sensor readings into buzzer alerts for approaching obstacles and elevation changes.
       sources: [smart-step.fact.3]
     - id: smart-step.bullet.3
       text: Relayed data from ESP32 to AWS cloud for a Bluetooth voice feature with approximately 90% accuracy in trials.

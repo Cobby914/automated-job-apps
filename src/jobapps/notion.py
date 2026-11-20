@@ -12,6 +12,7 @@ from notion_client import Client
 
 from jobapps.config import ROOT, require_env
 from jobapps.models import Connection, Job
+from jobapps.tracking import REJECTION_STAGES, resume_version
 
 
 def parse_notion_id(value: str) -> str:
@@ -40,7 +41,6 @@ _STATUS_PREFERENCES = (
     "To apply",
     "Interested",
     "Generated",
-    "Applied",
 )
 
 _READ_ONLY_TYPES = frozenset(
@@ -120,6 +120,11 @@ def create_database() -> str:
                 "Portal URL": {"url": {}},
                 "Referral": {"rich_text": {}},
                 "Output path": {"rich_text": {}},
+                "Generated Resume Version": {"rich_text": {}},
+                "Submitted Resume Version": {"rich_text": {}},
+                "Rejection Stage": {"select": {"options": [
+                    {"name": name.title()} for name in REJECTION_STAGES
+                ]}},
                 "Created": {"date": {}},
             }
         },
@@ -191,7 +196,7 @@ def _status_value(prop: dict[str, Any], prop_type: str) -> str | None:
     for preferred in _STATUS_PREFERENCES:
         if preferred.lower() in lower:
             return lower[preferred.lower()]
-    return names[0]
+    return None
 
 
 def _find_prop(
@@ -244,6 +249,8 @@ def build_application_properties(
     job: Job,
     output_dir: Path,
     connection: Connection | None,
+    *,
+    generated_version: str | None = None,
 ) -> dict[str, Any]:
     """Map job fields onto whatever property names/types the Notion DB exposes."""
     properties: dict[str, Any] = {}
@@ -280,6 +287,14 @@ def build_application_properties(
     output = _find_prop(schema, names=("Output path", "Output Path", "Output"), types=("rich_text",))
     if output is not None:
         properties[output[0]] = _rich_text(str(output_dir))
+
+    version = _find_prop(schema, names=("Generated Resume Version",), types=("rich_text",))
+    if version is not None:
+        pdf = output_dir / "materials" / "resume.pdf"
+        if generated_version is None and pdf.is_file():
+            generated_version = resume_version(pdf)
+        if generated_version is not None:
+            properties[version[0]] = _rich_text(generated_version)
 
     referral_prop = _find_prop(schema, names=("Referral",), types=("checkbox", "rich_text"))
     if referral_prop is not None:
@@ -351,6 +366,8 @@ def create_application_page(
     job: Job,
     output_dir: Path,
     connection: Connection | None,
+    *,
+    generated_version: str | None = None,
 ) -> str | None:
     if not os.getenv("NOTION_TOKEN", "").strip() or not os.getenv("NOTION_DATABASE_ID", "").strip():
         return None
@@ -360,7 +377,7 @@ def create_application_page(
     schema = _data_source_schema(notion, data_source_id)
     page = notion.pages.create(
         parent={"type": "data_source_id", "data_source_id": data_source_id},
-        properties=build_application_properties(schema, job, output_dir, connection),
+        properties=build_application_properties(schema, job, output_dir, connection, generated_version=generated_version),
     )
     page_id = page["id"].replace("-", "")
     return f"https://www.notion.so/{page_id}"

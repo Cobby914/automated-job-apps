@@ -14,9 +14,16 @@ from jobapps.models import CoverLetter, Education, GenerationResult, Job, Resume
 GRADUATION_JUNE_2028 = "June 2028"
 ALLOWED_GRADUATION_DATES = frozenset({GRADUATION_JUNE_2028})
 
+_MONTH_YEAR = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+20\d{2}"
 _GRAD_MENTION_RE = re.compile(
-    r"\b(?:June|Dec(?:ember|\.)?)\s+202[78]\b",
-    re.IGNORECASE,
+    rf"(?P<prefix>\bgraduat(?:e|es|ing|ion)(?:\s+(?:date|is|in|by|around|of))*\s+)"
+    rf"(?P<date>{_MONTH_YEAR})\b|\b(?P<prior>{_MONTH_YEAR})(?P<suffix>\s+graduation\b)",
+    re.I,
+)
+_GRAD_QUESTION_RE = re.compile(
+    r"^(?:(?:what is (?:your|the) )?(?:expected )?graduation (?:date|month|month and year)\b|"
+    r"when (?:will|do) you graduate\b)",
+    re.I,
 )
 
 T = TypeVar("T", Resume, TailoredResume)
@@ -57,10 +64,16 @@ def apply_graduation_to_resume(resume: T, year: str) -> T:
 
 
 def rewrite_graduation_mentions(text: str, year: str) -> str:
-    """Normalize June/Dec 2027 and 2028 mentions to the chosen graduation label."""
-    if not text:
-        return text
-    return _GRAD_MENTION_RE.sub(year, text)
+    """Correct explicit graduation dates while preserving dates for the role."""
+    return _GRAD_MENTION_RE.sub(
+        lambda match: f"{match['prefix'] or ''}{year}{match['suffix'] or ''}", text,
+    )
+
+
+def normalize_graduation_answer(question: str, answer: str) -> str:
+    if _GRAD_QUESTION_RE.match(question.strip()) and re.fullmatch(_MONTH_YEAR, answer.strip().rstrip("."), re.I):
+        return GRADUATION_JUNE_2028
+    return rewrite_graduation_mentions(answer, GRADUATION_JUNE_2028)
 
 
 def apply_graduation_to_cover_letter(cover: CoverLetter, year: str) -> CoverLetter:

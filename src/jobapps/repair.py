@@ -46,6 +46,7 @@ def shorten_bullet(
 Shorten this resume bullet to at most {max_chars} characters. Keep facts grounded \
 in the source record. Do not invent. Prefer the same meaning with tighter wording. \
 Do not change relative metrics into absolute ones or the reverse.
+Preserve the measurement method with its result when space allows.
 """
     user = f"""\
 Bullet ({len(bullet)} chars):
@@ -67,6 +68,7 @@ def rewrite_bullet(
 Rewrite this one resume bullet to address the feedback. Keep it at most \
 {max_chars} characters. Do not invent facts. Stay grounded in the source record. \
 Preserve source-backed metrics as relative or absolute according to the record.
+Preserve the measurement method with its result when space allows.
 """
     user = f"""\
 Bullet:
@@ -90,7 +92,9 @@ def rewrite_cover_letter_paragraph(
 ) -> str:
     system = f"""\
 Rewrite paragraph {index} of this cover letter to address the feedback. Keep the \
-same role in the letter. Do not invent facts. Do not rewrite other paragraphs.
+same role in the letter. Preserve the concrete decision and the outcome the evidence \
+supports. Respect source limitations and personal versus collaborative contributions. \
+Do not invent facts. Do not rewrite other paragraphs.
 """
     user = f"""\
 Current paragraph:
@@ -148,7 +152,8 @@ Shorten this cover letter so it fits on one page. {problem_text}
 The body (all paragraphs combined) is currently {current} words. Cut it to \
 {low}-{high} words total. Keep exactly 4 substantive paragraphs (never fewer); drop the \
 weakest material rather than trimming every sentence. Tighten wording; do not \
-invent facts; keep every remaining claim grounded in the current letter; keep \
+invent facts; keep the concrete technical decision and any caveat necessary for \
+the claims you retain; keep every remaining claim grounded in the current letter; keep \
 the greeting and closing unchanged.
 """
     user = f"""\
