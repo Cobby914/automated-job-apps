@@ -100,6 +100,8 @@ A copy lives at `jobs/samples/stripe-backend.yaml`.
 
 The planner chooses a role profile from the title and job description. Profiles include `backend`, `frontend`, `full-stack`, `ml`, `simulation`, `compilers`, `embedded`, and `general`. Set `role_profile` to override that choice. Profiles change which records and bullets lead, how much space each section gets, and which demonstrated skills appear. `template: swe`, `template: ai`, or `template: default` overrides the template family.
 
+The Technical Skills section starts with matches between the posting and `career/skills.yaml`, including common name variants such as Postgres and RESTful API. Skills from the selected work or the general template's defaults fill the remaining space. Add new skills you can use to `career/skills.yaml` so all future postings can match them.
+
 Set `cover_letter: false` to skip cover-letter generation, review, and PDF.
 
 Every application uses **June 2028** for graduation. If you include a `graduation` field, use `June 2028`. Use `starts` and `eligibility` to record posting requirements and known availability. Dates accept `YYYY-MM`, a month and year, or a season and year. Omit `availability_confirmed` until the candidate has confirmed the placement period.

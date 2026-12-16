@@ -200,6 +200,13 @@ class LlmProviderTests(unittest.TestCase):
 
 
 class CheckerEscalationTests(unittest.TestCase):
+    def test_blocking_issue_overrides_an_approved_verdict(self) -> None:
+        result = ReviewResult.model_validate({
+            "approved": True,
+            "issues": [{"message": "The stated metric has no source.", "severity": "error"}],
+        })
+        self.assertFalse(result.approved)
+
     def test_sonnet_approve_skips_opus(self) -> None:
         bank = load_career_bank(ROOT / "career")
         job = Job(
@@ -220,16 +227,18 @@ class CheckerEscalationTests(unittest.TestCase):
             education=bank.profile.education,
             skills=plan.skill_groups,
         )
-        with patch("jobapps.generate.checker_model", return_value="claude-4.5-sonnet"):
-            with patch("jobapps.generate.llm_review") as mock_run:
-                mock_run.return_value = ReviewResult(
-                    approved=True, summary="Looks strong.", issues=[]
-                )
-                review, escalated, model = review_materials(job, plan, bank, resume, None)
-        self.assertTrue(review.approved)
-        self.assertFalse(escalated)
-        self.assertEqual(mock_run.call_count, 1)
-        self.assertEqual(model, "claude-4.5-sonnet")
+        for issues in ([], [ReviewIssue(message="Optional polish.", severity="Warning")]):
+            with self.subTest(issues=issues):
+                with patch("jobapps.generate.checker_model", return_value="claude-4.5-sonnet"), patch(
+                    "jobapps.generate.llm_review",
+                    return_value=ReviewResult(approved=True, summary="Looks strong.", issues=issues),
+                ) as mock_run:
+                    review, escalated, model = review_materials(job, plan, bank, resume, None)
+                self.assertTrue(review.approved)
+                self.assertEqual(review.issues, issues)
+                self.assertFalse(escalated)
+                self.assertEqual(mock_run.call_count, 1)
+                self.assertEqual(model, "claude-4.5-sonnet")
 
     def test_sonnet_reject_calls_opus(self) -> None:
         bank = load_career_bank(ROOT / "career")
@@ -270,6 +279,7 @@ class CheckerEscalationTests(unittest.TestCase):
         self.assertTrue(review.approved)
         self.assertTrue(escalated)
         self.assertEqual(mock_run.call_count, 2)
+        self.assertIn("Cliches", mock_run.call_args.kwargs["user"])
         self.assertEqual(model, "claude-opus-5")
 
 

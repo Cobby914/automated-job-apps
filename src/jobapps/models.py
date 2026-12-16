@@ -419,6 +419,10 @@ class ReviewIssue(BaseModel):
     message: str
     severity: str = "error"
 
+    @property
+    def is_blocking(self) -> bool:
+        return self.severity.strip().casefold() != "warning"
+
     @model_validator(mode="before")
     @classmethod
     def sync_type_code_and_section(cls, data: object) -> object:
@@ -447,7 +451,7 @@ class ReviewIssue(BaseModel):
 class ParsedLocation(BaseModel):
     kind: str
     item_index: int = 0
-    part_index: int = 0
+    part_index: int | None = None
     item_id: str = ""
 
 
@@ -489,27 +493,27 @@ def parse_issue_location(location: str) -> ParsedLocation | None:
         return ParsedLocation(
             kind="research",
             item_index=int(match.group(1)),
-            part_index=int(match.group(2) or 0),
+            part_index=int(match.group(2)) if match.group(2) is not None else None,
         )
     match = re.fullmatch(r"experience\[(\d+)\](?:\.bullets\[(\d+)\])?", text)
     if match:
         return ParsedLocation(
             kind="experience",
             item_index=int(match.group(1)),
-            part_index=int(match.group(2) or 0),
+            part_index=int(match.group(2)) if match.group(2) is not None else None,
         )
     match = re.fullmatch(r"projects?\[(\d+)\](?:\.bullets\[(\d+)\])?", text)
     if match:
         return ParsedLocation(
             kind="project",
             item_index=int(match.group(1)),
-            part_index=int(match.group(2) or 0),
+            part_index=int(match.group(2)) if match.group(2) is not None else None,
         )
     match = re.fullmatch(r"coverletter(?:\.paragraphs\[(\d+)\])?", text)
     if match:
         return ParsedLocation(
             kind="cover_letter",
-            part_index=int(match.group(1) or 0),
+            part_index=int(match.group(1)) if match.group(1) is not None else None,
         )
     match = re.fullmatch(r"answers\[(\d+)\]", text)
     if match:
@@ -549,6 +553,12 @@ class ReviewResult(BaseModel):
     @classmethod
     def coerce_issues(cls, value: object) -> object:
         return coerce_review_issues(value)
+
+    @model_validator(mode="after")
+    def reject_blocking_issues(self) -> ReviewResult:
+        if any(issue.is_blocking for issue in self.issues):
+            self.approved = False
+        return self
 
 
 class RankedSelection(BaseModel):

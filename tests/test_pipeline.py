@@ -450,6 +450,48 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertTrue(result.checker_approved)
         self.assertEqual(result.metrics.semantic_revisions, 1)
 
+    def test_checker_verdict_is_for_the_fitted_resume(self) -> None:
+        bank = load_career_bank(ROOT / "career")
+        job = Job(company="Sample", title="Backend Engineer", description="REST APIs.", cover_letter=False)
+        plan = build_application_plan(job, bank, log_ranking=False)
+        draft = _valid_draft(bank, plan)
+        initial = ReviewResult(approved=True, issues=[ReviewIssue(message="Optional polish.", severity="warning")])
+        final = ReviewResult(approved=True, issues=[ReviewIssue(message="The trimmed resume lost key API evidence.")])
+
+        def fit_with_trim(*args):
+            resume, cover, report = _fake_fit(*args)
+            first = resume.experience[0]
+            trimmed = first.model_copy(update={"bullets": first.bullets[:1]})
+            return resume.model_copy(update={"experience": [trimmed, *resume.experience[1:]]}), cover, report
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job_path = root / "sample.yaml"
+            job_path.write_text(
+                "company: Sample\ntitle: Backend Engineer\ndescription: REST APIs.\ncover_letter: false\n",
+                encoding="utf-8",
+            )
+            with patch.multiple(
+                "jobapps.pipeline",
+                OUTPUT_DIR=root / "output",
+                find_duplicate=lambda _job: None,
+                build_application_plan=lambda *args, **kwargs: plan,
+                generate_resume_draft=lambda *args: (draft, 120),
+                _render_and_fit=fit_with_trim,
+                create_application_page=lambda *args, **kwargs: None,
+            ), patch(
+                "jobapps.pipeline.review_materials", side_effect=[(initial, False, "reviewer"), (final, True, "escalation")],
+            ) as checker, patch("jobapps.pipeline.rewrite_bullet") as rewrite:
+                result = process_job_file(job_path)
+            self.assertEqual(checker.call_count, 2)
+            self.assertEqual(len(checker.call_args.args[3].experience[0].bullets), 1)
+            rewrite.assert_not_called()
+            saved = json.loads((result.output_dir / "meta" / "review.json").read_text(encoding="utf-8"))
+            self.assertFalse(saved["approved"])
+            self.assertFalse(result.checker_approved)
+            self.assertTrue(result.metrics.manual_review)
+            self.assertIn("lost key API evidence", result.metrics.manual_review_reason)
+
     def test_duplicate_posting_is_skipped(self) -> None:
         job_yaml = (
             "company: Stripe\ntitle: Backend Engineer\n"

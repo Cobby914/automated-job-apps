@@ -76,6 +76,7 @@ from jobapps.models import (
     load_job,
     overlong_bullet_issues,
     parse_issue_location,
+    review_issue_text,
 )
 from jobapps.notion import create_application_page, referral_text
 from jobapps.notify import notify, reveal
@@ -397,13 +398,6 @@ def _repair_overlong_bullets(
     return draft, rewrites
 
 
-def _first_repairable_issue(review: ReviewResult) -> ReviewIssue | None:
-    for item in review.issues:
-        if item.severity.casefold() != "warning":
-            return item
-    return review.issues[0] if review.issues else None
-
-
 def _experience_index_for_id(draft: DraftResume, bank: CareerBank, item_id: str) -> int | None:
     record = bank.experience_by_id().get(item_id)
     if record is None:
@@ -447,41 +441,38 @@ def _resolve_review_issue(
 ) -> ParsedLocation | None:
     item_id = issue.item_id.strip()
     section = issue.section.strip().casefold()
+    if section == "projects":
+        section = "project"
+    path = parse_issue_location(issue.location)
     if item_id:
-        research_index = _research_index_for_id(draft, bank, item_id)
-        if research_index is not None:
+        for kind, index_for_id in (
+            ("research", _research_index_for_id),
+            ("experience", _experience_index_for_id),
+            ("project", _project_index_for_id),
+        ):
+            item_index = index_for_id(draft, bank, item_id)
+            if item_index is None:
+                continue
+            part_index = issue.bullet_index
+            if part_index is None and path and path.kind == kind and path.item_index == item_index:
+                part_index = path.part_index
             return ParsedLocation(
-                kind="research",
-                item_index=research_index,
-                part_index=issue.bullet_index or 0,
+                kind=kind,
+                item_index=item_index,
+                part_index=part_index,
                 item_id=item_id,
             )
-        exp_index = _experience_index_for_id(draft, bank, item_id)
-        if exp_index is not None:
-            return ParsedLocation(
-                kind="experience",
-                item_index=exp_index,
-                part_index=issue.bullet_index or 0,
-                item_id=item_id,
-            )
-        proj_index = _project_index_for_id(draft, bank, item_id)
-        if proj_index is not None:
-            return ParsedLocation(
-                kind="project",
-                item_index=proj_index,
-                part_index=issue.bullet_index or 0,
-                item_id=item_id,
-            )
+        return None
     if section == "cover_letter":
-        return ParsedLocation(
-            kind="cover_letter",
-            part_index=issue.paragraph_index or 0,
-        )
-    if section in {"experience", "research", "project"} and issue.bullet_index is not None:
-        loc = parse_issue_location(issue.location)
-        if loc is not None and loc.kind in {"experience", "research", "project"}:
-            return loc
-    return parse_issue_location(issue.location)
+        index = issue.paragraph_index
+        if index is None and path and path.kind == section:
+            index = path.part_index
+        return ParsedLocation(kind=section, part_index=index)
+    if path and section in {"", path.kind}:
+        if path.kind in {"experience", "research", "project"} and issue.bullet_index is not None:
+            return path.model_copy(update={"part_index": issue.bullet_index})
+        return path
+    return None
 
 
 def _repair_experience_bullet(
@@ -562,16 +553,22 @@ def _repair_from_review(
 ) -> tuple[DraftResume, CoverLetter | None, int, int]:
     bullet_rewrites = 0
     cover_rewrites = 0
-    repaired = False
+    bullet_repairs = {
+        "experience": _repair_experience_bullet,
+        "research": _repair_research_bullet,
+        "project": _repair_project_bullet,
+    }
     for issue in review.issues:
-        if issue.severity.casefold() == "warning":
+        if not issue.is_blocking:
+            continue
+        loc = _resolve_review_issue(issue, draft, bank)
+        if loc is None or loc.part_index is None:
             continue
         feedback = issue_feedback(issue)
-        loc = _resolve_review_issue(issue, draft, bank)
-        if loc is not None and loc.kind == "cover_letter" and cover is not None and cover.paragraphs:
-            if cover_rewrites >= MAX_COVER_LETTER_REPAIRS:
+        if loc.kind == "cover_letter" and cover is not None:
+            index = loc.part_index
+            if cover_rewrites >= MAX_COVER_LETTER_REPAIRS or not 0 <= index < len(cover.paragraphs):
                 continue
-            index = loc.part_index if 0 <= loc.part_index < len(cover.paragraphs) else 0
             rewritten = rewrite_cover_letter_paragraph(
                 cover.paragraphs[index],
                 index + 1,
@@ -583,58 +580,12 @@ def _repair_from_review(
             paragraphs[index] = rewritten
             cover = cover.model_copy(update={"paragraphs": paragraphs})
             cover_rewrites += 1
-            repaired = True
             continue
-        if loc is not None and loc.kind == "experience" and bullet_rewrites < MAX_BULLET_REPAIRS:
-            draft, rewritten = _repair_experience_bullet(
-                draft, loc.item_index, loc.part_index, feedback, bank
-            )
+        repair = bullet_repairs.get(loc.kind)
+        if repair is not None and bullet_rewrites < MAX_BULLET_REPAIRS:
+            draft, rewritten = repair(draft, loc.item_index, loc.part_index, feedback, bank)
             bullet_rewrites += rewritten
-            repaired = repaired or bool(rewritten)
-            continue
-        if loc is not None and loc.kind == "research" and bullet_rewrites < MAX_BULLET_REPAIRS:
-            draft, rewritten = _repair_research_bullet(
-                draft, loc.item_index, loc.part_index, feedback, bank
-            )
-            bullet_rewrites += rewritten
-            repaired = repaired or bool(rewritten)
-            continue
-        if loc is not None and loc.kind == "project" and bullet_rewrites < MAX_BULLET_REPAIRS:
-            draft, rewritten = _repair_project_bullet(
-                draft, loc.item_index, loc.part_index, feedback, bank
-            )
-            bullet_rewrites += rewritten
-            repaired = repaired or bool(rewritten)
-            continue
-    if repaired:
-        return draft, cover, bullet_rewrites, cover_rewrites
-
-    issue = _first_repairable_issue(review)
-    if issue is None:
-        return draft, cover, 0, 0
-    feedback = issue_feedback(issue)
-    loc = _resolve_review_issue(issue, draft, bank)
-    tailored = draft.to_tailored()
-    longest = longest_content_bullet(tailored)
-    if loc is None or loc.kind in {"resume", "answers"} or longest is not None:
-        if longest is None:
-            return draft, cover, 0, 0
-        kind, item_index, bullet_index = longest
-        if kind == "experience":
-            draft, rewritten = _repair_experience_bullet(
-                draft, item_index, bullet_index, feedback, bank
-            )
-            return draft, cover, rewritten, 0
-        if kind == "research":
-            draft, rewritten = _repair_research_bullet(
-                draft, item_index, bullet_index, feedback, bank
-            )
-            return draft, cover, rewritten, 0
-        draft, rewritten = _repair_project_bullet(
-            draft, item_index, bullet_index, feedback, bank
-        )
-        return draft, cover, rewritten, 0
-    return draft, cover, 0, 0
+    return draft, cover, bullet_rewrites, cover_rewrites
 
 
 def _overflow_issues(report: OverflowReport, with_cover: bool) -> list[str]:
@@ -864,6 +815,12 @@ def _raise_resume_validation(issues: list[str], suffix: str = "") -> None:
     raise PipelineError(GENERATION_FAILURE, f"{prefix}: {text}")
 
 
+def _flag_manual_review(metrics: PipelineMetrics, reason: str) -> None:
+    metrics.manual_review = True
+    if reason not in metrics.manual_review_reason:
+        metrics.manual_review_reason = f"{metrics.manual_review_reason} {reason}".strip()
+
+
 def _answers_result_from_payload(payload: dict) -> ApplicationAnswersResult:
     raw = payload.get("answers")
     if isinstance(raw, dict) and "answers" in raw:
@@ -1018,8 +975,13 @@ def process_job_file(job_path: Path) -> ProcessResult:
         persist("cover_drafted")
         stage = "cover_drafted"
 
+    draft_review_path = meta_dir / "review_draft.json"
+    final_review_path = meta_dir / "review.json"
     if _stage_at_least(stage, "reviewed"):
-        review = ReviewResult.model_validate(_read_json(meta_dir / "review.json"))
+        review_path = final_review_path
+        if not _stage_at_least(stage, "fitted") and draft_review_path.is_file():
+            review_path = draft_review_path
+        review = ReviewResult.model_validate(_read_json(review_path))
         draft = DraftResume.model_validate(_read_json(meta_dir / "resume_draft.json"))
         cover_path = meta_dir / "cover_letter_draft.json"
         if cover is None and cover_path.is_file():
@@ -1031,57 +993,46 @@ def process_job_file(job_path: Path) -> ProcessResult:
         resume = apply_graduation_to_resume(draft.to_tailored(), graduation_year)
         review, escalated, checker_used = review_materials(job, plan, bank, resume, cover)
         metrics.checker_escalated = escalated
-        if (
-            (not review.approved or review.issues)
-            and metrics.semantic_revisions < MAX_SEMANTIC_REVISIONS
-        ):
-            if not review.approved or any(
-                item.severity.casefold() != "warning" for item in review.issues
-            ):
-                metrics.semantic_review_failures += 1
-            draft, cover, extra_bullets, extra_cover = _repair_from_review(
+        metrics.semantic_review_failures += int(not review.approved)
+        if not review.approved and metrics.semantic_revisions < MAX_SEMANTIC_REVISIONS:
+            candidate, candidate_cover, extra_bullets, extra_cover = _repair_from_review(
                 draft, cover, review, plan, bank
             )
             metrics.bullet_rewrites += extra_bullets
             metrics.cover_letter_repairs += extra_cover
-            metrics.semantic_revisions += 1
             metrics.generation_attempts += extra_bullets + extra_cover
-            draft = apply_mechanical_fixes(draft, plan, bank.profile.education, stacks, bank)
-            draft, extra_long = _repair_overlong_bullets(
-                draft, plan, bank, MAX_BULLET_REPAIRS
-            )
-            metrics.bullet_rewrites += extra_long
-            metrics.generation_attempts += extra_long
-            issues = validate_draft_resume(
-                draft, plan, allowed, bank.profile, bank
-            )
-            metrics.validation_failures += len(issues)
-            _raise_resume_validation(issues, " after repair")
-            if cover is not None:
-                cl_issues = validate_cover_letter(cover)
-                metrics.validation_failures += len(cl_issues)
-                if cl_issues:
-                    cover = shorten_cover_letter(cover)
-                    metrics.cover_letter_repairs += 1
-                    metrics.generation_attempts += 1
-                    cl_issues = validate_cover_letter(cover)
+            if candidate != draft or candidate_cover != cover:
+                metrics.semantic_revisions += 1
+                candidate = apply_mechanical_fixes(
+                    candidate, plan, bank.profile.education, stacks, bank
+                )
+                candidate, extra_long = _repair_overlong_bullets(
+                    candidate, plan, bank, MAX_BULLET_REPAIRS
+                )
+                metrics.bullet_rewrites += extra_long
+                metrics.generation_attempts += extra_long
+                issues = validate_draft_resume(candidate, plan, allowed, bank.profile, bank)
+                if candidate_cover is not None:
+                    candidate_cover = apply_graduation_to_cover_letter(candidate_cover, graduation_year)
+                    cl_issues = validate_cover_letter(candidate_cover)
                     if cl_issues:
-                        raise PipelineError(
-                            GENERATION_FAILURE,
-                            "Cover letter failed Python validation after repair: "
-                            + "; ".join(cl_issues[:8]),
-                        )
-            resume = apply_graduation_to_resume(draft.to_tailored(), graduation_year)
-            if cover is not None:
-                cover = apply_graduation_to_cover_letter(cover, graduation_year)
-            review, escalated, checker_used = review_materials(
-                job, plan, bank, resume, cover
-            )
-            metrics.checker_escalated = metrics.checker_escalated or escalated
-        if not review.approved:
-            metrics.manual_review = True
-            metrics.manual_review_reason = review.summary or "Semantic review still has issues."
-        _write_json(meta_dir / "review.json", review.model_dump())
+                        metrics.validation_failures += len(cl_issues)
+                        candidate_cover = shorten_cover_letter(candidate_cover)
+                        candidate_cover = apply_graduation_to_cover_letter(candidate_cover, graduation_year)
+                        metrics.cover_letter_repairs += 1
+                        metrics.generation_attempts += 1
+                        issues.extend(validate_cover_letter(candidate_cover))
+                metrics.validation_failures += len(issues)
+                if not _blocking_validation_issues(issues) and (candidate, candidate_cover) != (draft, cover):
+                    draft, cover = candidate, candidate_cover
+                    resume = apply_graduation_to_resume(draft.to_tailored(), graduation_year)
+                    review, recheck_escalated, checker_used = review_materials(
+                        job, plan, bank, resume, cover
+                    )
+                    metrics.semantic_review_failures += int(not review.approved)
+                    escalated = escalated or recheck_escalated
+                    metrics.checker_escalated = escalated
+        _write_json(draft_review_path, review.model_dump())
         _write_json(meta_dir / "resume_draft.json", draft.model_dump())
         if cover is not None:
             _write_json(meta_dir / "cover_letter_draft.json", cover.model_dump())
@@ -1095,7 +1046,7 @@ def process_job_file(job_path: Path) -> ProcessResult:
         if cover_final.is_file():
             cover = CoverLetter.model_validate(_read_json(cover_final))
     else:
-        resume = apply_graduation_to_resume(draft.to_tailored(), graduation_year)
+        reviewed_materials = (resume, cover)
         resume, cover, fit_report = _render_and_fit(
             job,
             bank.profile.contact,
@@ -1107,20 +1058,6 @@ def process_job_file(job_path: Path) -> ProcessResult:
             metrics,
         )
         draft = merge_fitted_into_draft(draft, resume)
-        if fit_report.used_llm:
-            resume = apply_graduation_to_resume(draft.to_tailored(), graduation_year)
-            review, fit_escalated, fit_checker = review_materials(
-                job, plan, bank, resume, cover
-            )
-            checker_used = fit_checker
-            escalated = escalated or fit_escalated
-            metrics.checker_escalated = metrics.checker_escalated or fit_escalated
-            if not review.approved:
-                metrics.manual_review = True
-                metrics.manual_review_reason = (
-                    review.summary or "Semantic issues remain after PDF-fit LLM rewrite."
-                )
-            _write_json(meta_dir / "review.json", review.model_dump())
         issues = validate_draft_resume(
             draft,
             plan,
@@ -1140,10 +1077,16 @@ def process_job_file(job_path: Path) -> ProcessResult:
                     "Cover letter failed Python validation after PDF fitting: "
                     + "; ".join(cl_issues[:8]),
                 )
+        if (resume, cover) != reviewed_materials:
+            review, fit_escalated, checker_used = review_materials(job, plan, bank, resume, cover)
+            metrics.semantic_review_failures += int(not review.approved)
+            escalated = escalated or fit_escalated
+            metrics.checker_escalated = escalated
         _write_json(meta_dir / "fit_report.json", fit_report.model_dump())
         _write_json(meta_dir / "resume_final.json", draft.model_dump())
         if cover is not None:
             _write_json(meta_dir / "cover_letter_final.json", cover.model_dump())
+        _write_json(final_review_path, review.model_dump())
         generated_version = resume_version(materials_dir / "resume.pdf")
         persist("fitted")
         stage = "fitted"
@@ -1156,24 +1099,33 @@ def process_job_file(job_path: Path) -> ProcessResult:
         if answers_path.is_file():
             answers_payload = _read_json(answers_path)  # type: ignore[assignment]
             if isinstance(answers_payload, dict):
-                answers_checker_approved = answers_payload.get("checker_approved")  # type: ignore[assignment]
-                answers_checker_summary = str(answers_payload.get("checker_summary") or "")
+                verdict = answers_payload.get("checker_approved")
+                if isinstance(verdict, bool):
+                    answers_review = ReviewResult(
+                        approved=verdict,
+                        summary=str(answers_payload.get("checker_summary") or ""),
+                        issues=answers_payload.get("checker_issues") or [],
+                    )
+                    answers_checker_approved = answers_review.approved
+                    answers_checker_summary = answers_review.summary or review_issue_text(answers_review)
+                    answers_payload["checker_approved"] = answers_checker_approved
+                    answers_payload["checker_summary"] = answers_checker_summary
     elif job.questions:
         answered = generate_answers(job, plan, bank)
         if answered.revised:
             metrics.answer_repairs += 1
+        answers_checker_approved = answered.review.approved
+        answers_checker_summary = answered.review.summary or review_issue_text(answered.review)
         answers_payload = {
             "answers": answered.answers.model_dump(),
             "writer_model": answered.writer_model,
             "checker_model": answered.checker_model,
-            "checker_approved": answered.review.approved,
-            "checker_summary": answered.review.summary,
+            "checker_approved": answers_checker_approved,
+            "checker_summary": answers_checker_summary,
             "checker_issues": [item.model_dump() for item in answered.review.issues],
             "revised_after_review": answered.revised,
             "checker_escalated": answered.escalated,
         }
-        answers_checker_approved = answered.review.approved
-        answers_checker_summary = answered.review.summary
         _write_json(meta_dir / "answers.json", answers_payload)
         persist("answers_generated")
         stage = "answers_generated"
@@ -1187,13 +1139,9 @@ def process_job_file(job_path: Path) -> ProcessResult:
             length_issues = validate_answers(answers_result)
             metrics.validation_failures += len(length_issues)
             if length_issues:
-                if metrics.answer_repairs >= MAX_ANSWER_REPAIRS:
-                    metrics.manual_review = True
-                    metrics.manual_review_reason = "; ".join(length_issues[:3])
-                else:
+                if metrics.answer_repairs < MAX_ANSWER_REPAIRS:
                     metrics.answer_repairs += 1
-                    metrics.manual_review = True
-                    metrics.manual_review_reason = "; ".join(length_issues[:3])
+                _flag_manual_review(metrics, "; ".join(length_issues[:3]))
             (materials_dir / "answers.md").write_text(
                 format_answers_markdown(answers_result), encoding="utf-8"
             )
@@ -1203,11 +1151,13 @@ def process_job_file(job_path: Path) -> ProcessResult:
     pdf = materials_dir / "resume.pdf"
     if generated_version is None and pdf.is_file():
         generated_version = resume_version(pdf)
+    if not review.approved:
+        reason = review.summary or review_issue_text(review) or "The materials checker rejected this draft."
+        _flag_manual_review(metrics, reason)
+    if answers_checker_approved is False:
+        _flag_manual_review(metrics, answers_checker_summary or "The answers checker rejected this draft.")
     if plan.eligibility.reasons:
-        metrics.manual_review = True
-        eligibility_reason = "Eligibility: " + " ".join(plan.eligibility.reasons)
-        if eligibility_reason not in metrics.manual_review_reason:
-            metrics.manual_review_reason = " ".join(filter(None, [metrics.manual_review_reason, eligibility_reason]))
+        _flag_manual_review(metrics, "Eligibility: " + " ".join(plan.eligibility.reasons))
 
     if not notion_url:
         try:

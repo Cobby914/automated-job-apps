@@ -97,6 +97,10 @@ def main(argv: list[str] | None = None) -> int:
             print(error, file=sys.stderr)
             return 1
         print(f"Wrote {result.output_dir}")
+        if result.metrics.manual_review:
+            print(f"Needs manual review. {result.metrics.manual_review_reason}", file=sys.stderr)
+        elif not result.skipped_duplicate:
+            print("Checker approved the generated materials.")
         return 0
     if args.command == "worker":
         if os.name == "nt":

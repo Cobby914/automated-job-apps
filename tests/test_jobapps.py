@@ -402,7 +402,7 @@ questions:
                 ai_tailored,
                 None,
                 Path(tmp) / "default",
-                template_name="swe",
+                template_name="default",
                 compile_pdf=False,
             )
             default_text = default_tex.read_text(encoding="utf-8")

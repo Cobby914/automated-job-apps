@@ -12,7 +12,9 @@ categories:
     - Assembly
   Frontend:
     - React
+    - React Native
     - Next.js
+    - Tailwind CSS
     - Vite
     - Chakra UI
     - Radix UI
@@ -23,6 +25,7 @@ categories:
     - Express
     - REST APIs
     - Firebase
+    - Firestore
     - PostgreSQL
     - Database Design
     - API Design
@@ -37,8 +40,10 @@ categories:
     - Render
     - Docker
     - GitHub Actions
+    - Firebase CLI
     - Firebase Emulator Suite
   AI / Machine Learning:
+    - Machine Learning
     - PyTorch
     - TensorFlow
     - scikit-learn
@@ -58,6 +63,7 @@ categories:
     - Unity ML-Agents
     - Multimodal Perception
     - Computer Vision
+    - Sensor Calibration
     - Sensor Integration
   Systems & Embedded:
     - Linux/Unix

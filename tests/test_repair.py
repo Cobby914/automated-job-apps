@@ -170,6 +170,33 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(issue.item_id, "uci-scalesense")
         self.assertEqual(issue.bullet_index, 2)
 
+    def test_warning_or_missing_location_does_not_rewrite_unrelated_material(self) -> None:
+        bank = load_career_bank(ROOT / "career")
+        plan = build_application_plan(Job(company="Sample", title="Backend Engineer", description="REST APIs."), bank)
+        fi_pet = bank.experience_by_id()["fipet"]
+        draft = DraftResume(experience=[DraftExperience(
+            company=fi_pet.company,
+            role=fi_pet.role,
+            bullets=[SourcedBullet(text=fi_pet.bullets[0].text, sources=fi_pet.bullets[0].sources)],
+        )])
+        cover = CoverLetter(greeting="Dear Hiring Manager,", paragraphs=["First paragraph."], closing="Sincerely,")
+        for issue in (
+            ReviewIssue(location="experience[0].bullets[0]", message="Polish.", severity="warning"),
+            ReviewIssue(location="resume", message="Missing relevant evidence."),
+            ReviewIssue(item_id="fipet", location="experience[0]", message="Broad feedback."),
+            ReviewIssue(item_id="unknown", location="experience[0].bullets[0]", message="Wrong record."),
+            ReviewIssue(location="cover_letter.paragraphs[4]", message="Out of range."),
+        ):
+            with self.subTest(issue=issue):
+                review = ReviewResult(approved=not issue.is_blocking, issues=[issue])
+                with patch("jobapps.pipeline.rewrite_bullet") as bullet, patch(
+                    "jobapps.pipeline.rewrite_cover_letter_paragraph"
+                ) as paragraph:
+                    updated = _repair_from_review(draft, cover, review, plan, bank)
+                self.assertEqual(updated, (draft, cover, 0, 0))
+                bullet.assert_not_called()
+                paragraph.assert_not_called()
+
 
 class CoverLetterShortenTests(unittest.TestCase):
     def _cover(self) -> CoverLetter:

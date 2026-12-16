@@ -178,6 +178,38 @@ _CATEGORY_ALIASES = {
     "languages": "Languages",
 }
 
+_SKILL_ALIASES = {
+    "aws": ("Amazon Web Services", "AWS cloud services"),
+    "azure": ("Microsoft Azure",),
+    "c#": ("C sharp", "CSharp"),
+    "c++": ("C++11", "C++14", "C++17", "C++20", "C++23"),
+    "camera/radar sensor fusion": ("camera-radar fusion", "radar-camera fusion", "sensor fusion"),
+    "data structures and algorithms": ("data structures & algorithms",),
+    "firebase cli": ("Firebase command line tools",),
+    "html/css": ("HTML and CSS", "HTML", "CSS"),
+    "linux/unix": ("Linux", "Unix"),
+    "next.js": ("NextJS", "Next JS"),
+    "node.js": ("NodeJS", "Node JS"),
+    "object-oriented programming": ("object oriented programming", "OOP"),
+    "postgresql": ("Postgres",),
+    "react": ("React.js", "ReactJS"),
+    "react native": ("React-Native",),
+    "rest apis": ("REST API", "RESTful APIs", "RESTful API"),
+    "scikit-learn": ("scikit learn", "sklearn"),
+    "sensor calibration": ("camera calibration", "radar calibration"),
+    "tailwind css": ("TailwindCSS", "Tailwind"),
+}
+
+_SKILL_CATEGORIES = {
+    "pandas": "Backend/Data",
+    "posix": "Systems/Tools",
+    "grad-cam": "AI/ML",
+    "pointnet": "AI/ML",
+    "radargnn": "AI/ML",
+    "tensorboard": "AI/ML",
+    "sumo": "Simulation",
+}
+
 
 def tokenize(text: str) -> set[str]:
     lowered = (text or "").casefold().replace("c++", "cplusplus").replace("c#", "csharp")
@@ -389,79 +421,23 @@ def select_courses(
     return names
 
 
-def select_skills(job: Job, skills: SkillsInventory, template: str) -> list[SkillGroup]:
-    """Whitelist skill names from the job description; never invent."""
-    blob = job_text(job)
-    blob_cf = blob.casefold()
-    inventory = skills.all_skill_items()
-    # Longest names first so "GitHub Actions" wins over "Git".
-    inventory.sort(key=lambda pair: len(pair[1]), reverse=True)
-    matched: dict[str, list[str]] = {}
-    used: set[str] = set()
-    for category, item in inventory:
-        key = _normalize_skill(item)
-        if key in used:
-            continue
-        pattern = re.compile(r"(?<![a-z0-9])" + re.escape(item.casefold()) + r"(?![a-z0-9])")
-        if pattern.search(blob_cf):
-            compact = _compact_category(category)
-            matched.setdefault(compact, [])
-            if item not in matched[compact]:
-                matched[compact].append(item)
-            used.add(key)
-
-    groups: list[SkillGroup] = []
+def select_skills(
+    job: Job, skills: SkillsInventory, template: str, *, max_groups: int = 5
+) -> list[SkillGroup]:
+    """Prioritize posting matches and use the template defaults to fill available space."""
     recommended = list(skills.recommended)
     if template == "ai":
         recommended.sort(key=lambda g: 0 if "ai" in g.category.casefold() else 1)
     elif template == "swe":
         recommended.sort(key=lambda g: 0 if "backend" in g.category.casefold() else 1)
 
-    seed_categories = [group.category for group in recommended]
-    for extra in matched:
-        if extra not in seed_categories:
-            seed_categories.append(extra)
-
-    for category in seed_categories:
-        default = next((g for g in recommended if g.category == category), None)
-        names: list[str] = []
-        if category in matched:
-            names.extend(matched[category])
-        if default:
-            for item in split_skill_items(default.items):
-                if _normalize_skill(item) not in {_normalize_skill(n) for n in names}:
-                    names.append(item)
-        if not names:
-            continue
-        # Skip one-item leftover groups; they add clutter for little signal.
-        if len(names) < 2 and category not in {g.category for g in recommended[:3]}:
-            continue
-        groups.append(
-            SkillGroup(
-                category=category,
-                items=", ".join(names[:MAX_SKILLS_PER_GROUP]),
-            )
-        )
-        if len(groups) >= 5:
-            break
-
-    if len(groups) < 3:
-        for group in recommended:
-            if all(g.category != group.category for g in groups):
-                names = split_skill_items(group.items)[:MAX_SKILLS_PER_GROUP]
-                if len(names) < 2:
-                    continue
-                groups.append(SkillGroup(category=group.category, items=", ".join(names)))
-            if len(groups) >= 3:
-                break
-
-    # Prefer fuller groups; drop singleton lines unless needed for the minimum.
-    full = [group for group in groups if len(split_skill_items(group.items)) >= 2]
-    thin = [group for group in groups if len(split_skill_items(group.items)) < 2]
-    compacted = full + thin
-    if len(full) >= 3:
-        compacted = full
-    return compacted[:5]
+    return _select_skill_groups(
+        job,
+        skills,
+        fallback=[item for group in recommended for item in split_skill_items(group.items)],
+        preferred_categories=tuple(group.category for group in recommended),
+        max_groups=max_groups,
+    )
 
 
 def select_profile_skills(
@@ -472,52 +448,67 @@ def select_profile_skills(
     *,
     max_groups: int,
 ) -> list[SkillGroup]:
-    """Use selected records as evidence and prioritize skills relevant to the role."""
-    focus = ROLE_FOCI[role_profile]
-    blob = job_text(job).casefold()
-    job_tokens = tokenize(blob)
-    candidates: dict[str, list[tuple[int, str]]] = {}
-    evidence: dict[str, int] = {}
-    for record in records:
-        for tech in record.technologies:
-            key = _normalize_skill(tech)
-            if key in {"linux", "unix"}:
-                key = "linux/unix"
-            evidence.setdefault(key, len(evidence))
+    """Use posting matches from the full inventory, then skills from selected work."""
+    return _select_skill_groups(
+        job,
+        skills,
+        fallback=[tech for record in records for tech in record.technologies],
+        preferred_categories=ROLE_FOCI[role_profile].skill_categories,
+        max_groups=max_groups,
+    )
+
+
+def _select_skill_groups(
+    job: Job,
+    skills: SkillsInventory,
+    *,
+    fallback: list[str],
+    preferred_categories: tuple[str, ...],
+    max_groups: int,
+) -> list[SkillGroup]:
+    inventory: dict[str, tuple[str, str]] = {}
     for heading, skill in skills.all_skill_items():
         key = _normalize_skill(skill)
-        if key not in evidence:
-            continue
-        category = _compact_category(heading)
-        if heading == "Autonomy & Simulation" or skill == "SUMO":
-            category = "Simulation"
-        if skill == "pandas":
-            category = "Backend/Data"
-        if skill == "POSIX":
-            category = "Systems/Tools"
-        if skill in {"Grad-CAM", "PointNet", "RadarGNN", "TensorBoard"}:
-            category = "AI/ML"
-        priority = evidence[key] - (len(evidence) if _tech_hit(skill, job_tokens, blob) else 0)
-        candidates.setdefault(category, []).append((priority, skill))
+        category = "Simulation" if heading == "Autonomy & Simulation" else _compact_category(heading)
+        inventory.setdefault(key, (_SKILL_CATEGORIES.get(key, category), skill))
+    for group in skills.recommended:
+        for skill in split_skill_items(group.items):
+            inventory.setdefault(_normalize_skill(skill), (group.category, skill))
 
-    categories = dict.fromkeys((*focus.skill_categories, *candidates))
-    used: set[str] = set()
-    groups: list[SkillGroup] = []
-    for category in categories:
-        names: list[str] = []
-        for _, skill in sorted(candidates.get(category, [])):
-            key = _normalize_skill(skill)
-            if key in used:
-                continue
-            used.add(key)
-            names.append(skill)
-            if len(names) == MAX_SKILLS_PER_GROUP:
-                break
-        if names:
-            groups.append(SkillGroup(category=category, items=", ".join(names)))
-        if len(groups) >= max_groups:
-            break
-    return groups
+    terms = {key: key for key in inventory}
+    for key, aliases in _SKILL_ALIASES.items():
+        if key in inventory:
+            terms.update(dict.fromkeys((_normalize_skill(alias) for alias in aliases), key))
+    if not terms:
+        return []
+    alternatives = "|".join(re.escape(term) for term in sorted(terms, key=len, reverse=True))
+    posting = _normalize_skill("\n".join((job.description, job.title, job.notes)))
+    # Match the longest spelling first and consume it, so React Native does not also match React.
+    matches = dict.fromkeys(
+        terms[match.group()]
+        for match in re.finditer(rf"(?<![\w+#])(?:{alternatives})(?![\w+#])", posting)
+    )
+
+    grouped: dict[str, list[str]] = {}
+    fallback_keys = (terms.get(_normalize_skill(skill)) for skill in fallback)
+    for key in dict.fromkeys([*matches, *(key for key in fallback_keys if key is not None)]):
+        category, _ = inventory[key]
+        keys = grouped.setdefault(category, [])
+        if len(keys) < MAX_SKILLS_PER_GROUP:
+            keys.append(key)
+
+    preference = {category: index for index, category in enumerate(preferred_categories)}
+    categories = sorted(
+        grouped,
+        key=lambda category: (
+            -sum(key in matches for key in grouped[category]),
+            preference.get(category, len(preference)),
+        ),
+    )[:max_groups]
+    return [
+        SkillGroup(category=category, items=", ".join(inventory[key][1] for key in grouped[category]))
+        for category in categories
+    ]
 
 
 def append_ranking_log(

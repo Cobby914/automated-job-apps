@@ -159,6 +159,21 @@ class RankingTests(unittest.TestCase):
         self.assertIn("AWS", tools[:2])
         self.assertIn("Docker", tools[:2])
 
+    def test_skill_names_match_aliases_without_matching_fragments(self) -> None:
+        from jobapps.models import split_skill_items
+        from jobapps.ranking import select_profile_skills
+
+        job = Job(
+            company="Example",
+            title="Engineer",
+            description="C++17, JavaScript, React Native, GitHub Actions, Postgres, RESTful API, NodeJS and NoSQL.",
+        )
+        groups = select_profile_skills(job, self.bank.skills, "backend", [], max_groups=4)
+        names = {name for group in groups for name in split_skill_items(group.items)}
+        self.assertEqual(names, {
+            "C++", "JavaScript", "React Native", "GitHub Actions", "PostgreSQL", "REST APIs", "Node.js",
+        })
+
 
 if __name__ == "__main__":
     unittest.main()

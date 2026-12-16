@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from jobapps.career import load_career_bank
-from jobapps.models import Job
+from jobapps.models import Job, LayoutBudget, split_skill_items
 from jobapps.plan import build_application_plan
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -80,6 +80,29 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan.layout.project_bullets, 3)
         self.assertEqual(sum("pandas" in group.items for group in plan.skill_groups), 1)
         self.assertTrue(any("DuckDB" in group.items for group in plan.skill_groups))
+
+    def test_skills_follow_each_ml_posting_across_the_full_inventory(self) -> None:
+        job = Job(
+            company="Example",
+            title="Machine Learning Intern",
+            description="Use TensorFlow and PyTorch with Docker and Microsoft Azure. Kubernetes is a plus.",
+        )
+        first = build_application_plan(job, self.bank, log_ranking=False)
+        different = job.model_copy(update={"description": "Train agents with PPO and analyze runs in TensorBoard."})
+        second = build_application_plan(different, self.bank, reuse=first, log_ranking=False)
+        first_skills = {name for group in first.skill_groups for name in split_skill_items(group.items)}
+        second_skills = {name for group in second.skill_groups for name in split_skill_items(group.items)}
+        self.assertTrue({"TensorFlow", "PyTorch", "Docker", "Azure"} <= first_skills)
+        self.assertNotIn("Kubernetes", first_skills)
+        self.assertTrue({"PPO", "TensorBoard"} <= second_skills)
+        self.assertNotIn("Docker", second_skills)
+
+    def test_general_plan_keeps_a_matching_group_with_a_tight_budget(self) -> None:
+        job = Job(company="Example", title="Software Intern", description="Use TailwindCSS.", role_profile="general")
+        plan = build_application_plan(job, self.bank, layout=LayoutBudget(max_skill_groups=1), log_ranking=False)
+        self.assertEqual(len(plan.skill_groups), 1)
+        self.assertEqual(plan.skill_groups[0].category, "Frontend")
+        self.assertEqual(plan.skill_groups[0].items, "Tailwind CSS")
 
     def test_other_profiles_have_distinct_evidence_and_surface_specialized_gaps(self) -> None:
         cases = (

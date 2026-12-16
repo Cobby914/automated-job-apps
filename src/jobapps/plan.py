@@ -145,10 +145,10 @@ def build_application_plan(
     ]))[:3]
 
     if profile == "general":
-        skill_groups = select_skills(job, bank.skills, template)[: budget.max_skill_groups]
+        skill_groups = select_skills(job, bank.skills, template, max_groups=budget.max_skill_groups)
     else:
         skill_groups = select_profile_skills(job, bank.skills, profile, records, max_groups=budget.max_skill_groups)
-        budget.min_skill_groups = min(budget.min_skill_groups, len(skill_groups))
+    budget.min_skill_groups = min(budget.min_skill_groups, len(skill_groups))
     coursework = select_courses(bank.courses, template, max_count=budget.max_courses)
     reused = (
         reuse is not None and reuse.template == template and reuse.role_profile == profile
