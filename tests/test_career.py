@@ -103,13 +103,27 @@ class CareerBankTests(unittest.TestCase):
         lending = self.bank.experience_by_id()["mk-lending"]
         self.assertEqual(lending.metrics[0].kind, "absolute")
 
-    def test_ml_scores_are_withheld_without_evaluation_context(self) -> None:
-        for record_id in ("genome-sequencing", "tumor-classification"):
-            with self.subTest(record_id=record_id):
-                project = self.bank.project_by_id()[record_id]
-                self.assertEqual(project.metrics, [])
-                self.assertTrue(project.claim_limits)
-                self.assertGreaterEqual(len(project.content_bullets()), 3)
+    def test_only_confirmed_ml_scores_are_available(self) -> None:
+        projects = self.bank.project_by_id()
+        tumor = projects["tumor-classification"]
+        self.assertEqual(tumor.metrics, [])
+        self.assertTrue(tumor.claim_limits)
+        genome = projects["genome-sequencing"]
+        score, = genome.metrics
+        self.assertEqual(score.kind, "absolute")
+        self.assertIn("0.80 to 0.90 on the same held-out test set", score.text)
+        self.assertIn(score.id, genome.content_bullets()[1].sources)
+        self.assertTrue(genome.claim_limits)
+
+    def test_reviewed_bullets_fit_the_writer_budget(self) -> None:
+        from jobapps.models import LayoutBudget, is_stack_bullet
+
+        budget = LayoutBudget()
+        for record in self.bank.experiences + self.bank.projects:
+            for bullet in record.bullets:
+                if not is_stack_bullet(bullet.text):
+                    self.assertGreaterEqual(len(bullet.text), budget.min_bullet_chars, bullet.id)
+                    self.assertLessEqual(len(bullet.text), budget.max_bullet_chars, bullet.id)
 
     def test_metric_requires_kind(self) -> None:
         with self.assertRaises(ValueError):

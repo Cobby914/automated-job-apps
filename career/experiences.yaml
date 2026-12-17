@@ -26,7 +26,7 @@
     - id: mk-lending.fact.3
       text: "Parsed and consolidated required mortgage rate-sheet data with Python and pandas into a CSV saved for later use."
     - id: mk-lending.fact.4
-      text: "Built role-based loan dashboards for internal managers."
+      text: "Built role-based React dashboards for internal managers to track employee loan activity."
     - id: mk-lending.fact.5
       text: "The software was used in production for internal mortgage workflows."
   metrics:
@@ -41,13 +41,13 @@
       text: "Loan dashboards were used by 5+ managers."
   bullets:
     - id: mk-lending.bullet.1
-      text: "Cut manual loan calculations by ~4 hrs/day with a TypeScript/Node.js REST API and React UI."
-      sources: [mk-lending.fact.1, mk-lending.fact.2, mk-lending.metric.1]
+      text: "Automated mortgage calculations with a TypeScript and Node.js REST API, saving staff about 4 hours a day."
+      sources: [mk-lending.fact.1, mk-lending.metric.1]
     - id: mk-lending.bullet.2
-      text: "Parsed mortgage rate sheets with Python/pandas into a consolidated CSV, saving ~3 staff hrs/run."
+      text: "Consolidated mortgage rate sheets into one CSV with Python and pandas, saving about 3 staff hours per run."
       sources: [mk-lending.fact.3, mk-lending.metric.2]
     - id: mk-lending.bullet.3
-      text: "Built role-based loan dashboards for 5+ managers using React, PostgreSQL, and TypeScript views."
+      text: "Built role-based React dashboards for 5+ managers to track employee loan activity in one place."
       sources: [mk-lending.fact.4, mk-lending.metric.3]
 
 - id: tena
@@ -98,20 +98,17 @@
       text: "Admin APIs support 3 content areas Colin worked on: programs, cohorts, and team records."
   bullets:
     - id: tena.bullet.1
-      text: "Led launch of a React/Vite site and admin portal, with public visits up ~30% after rollout."
-      sources: [tena.fact.1, tena.metric.1]
+      text: "Led 5 developers in building a React site and admin portal. Visits rose about 30% after launch."
+      sources: [tena.fact.1, tena.metric.1, tena.metric.2]
     - id: tena.bullet.2
-      text: "Built PostgreSQL-backed REST APIs for 3 admin workflows spanning programs, cohorts, and team records."
-      sources: [tena.fact.2, tena.metric.3]
+      text: "Built PostgreSQL-backed REST APIs so admins could update programs, cohorts, and team records."
+      sources: [tena.fact.2]
     - id: tena.bullet.3
       text: "Secured admin access with Google Sign-In, Firebase Auth, and server-side token validation."
       sources: [tena.fact.3]
     - id: tena.bullet.4
       text: "Migrated Node.js and PostgreSQL to AWS from Render/NeonDB and validated API and auth workflows."
       sources: [tena.fact.4]
-    - id: tena.bullet.5
-      text: "Lead 5 developers through sprint planning, task delegation, and feature prioritization for TENA."
-      sources: [tena.fact.5, tena.metric.2]
 
 - id: fipet
   company: FiPET
@@ -159,11 +156,11 @@
       text: "Colin added 7 onboarding integration test cases in commit 465e3264, covering draft creation, recovery, route gating, and signup rollback."
   bullets:
     - id: fipet.bullet.1
-      text: "Migrated friend arrays to Firestore documents, cutting load time by ~10% in before-and-after tests."
+      text: "Replaced profile arrays with Firestore documents, cutting friend data load time by about 10% in tests."
       sources: [fipet.fact.1, fipet.metric.1]
     - id: fipet.bullet.2
-      text: "Synced 3 React Native lists for friends, sent requests, and received requests via Firestore snapshots."
-      sources: [fipet.fact.5, fipet.metric.3]
+      text: "Used a Firestore listener to update friends and pending requests in React Native as their status changed."
+      sources: [fipet.fact.5]
     - id: fipet.bullet.3
       text: "Wrote 7 Firebase emulator tests for onboarding, including concurrent drafts and signup-scoped rollback."
       sources: [fipet.fact.6, fipet.metric.4]
@@ -184,12 +181,15 @@
     - Express
     - PostgreSQL
     - Google OAuth
+    - Zustand
     - Axios
     - Chakra UI
     - REST APIs
   summary: >
     Built production healthcare software across frontend, backend, database,
     authentication, administrative workflows, and performance optimization.
+  claim_limits:
+    - "Keep client state synchronization distinct from database changes. Use the dashboard timing once and omit the separate location retrieval percentage."
   facts:
     - id: commit-the-change.fact.1
       text: "Built a full-stack administrative platform for a community health center."
@@ -199,6 +199,8 @@
       text: "Implemented authenticated administrator approval workflows with Google OAuth."
     - id: commit-the-change.fact.4
       text: "Optimized React dashboard rendering and backend data-loading behavior."
+    - id: commit-the-change.fact.5
+      text: "Refactored clinic REST APIs and used Zustand to synchronize location data across React components."
   metrics:
     - id: commit-the-change.metric.1
       kind: relative
@@ -217,16 +219,13 @@
       text: "The organization served more than 100 local patients."
   bullets:
     - id: commit-the-change.bullet.1
-      text: "Cut admin workflow time ~40% by building a full-stack clinic platform used daily by 14 staff."
-      sources:
-        - commit-the-change.fact.1
-        - commit-the-change.metric.1
-        - commit-the-change.metric.4
+      text: "Built a clinic platform used daily by 14 staff, cutting time spent on admin and onboarding tasks by ~40%."
+      sources: [commit-the-change.fact.1, commit-the-change.metric.1, commit-the-change.metric.4]
     - id: commit-the-change.bullet.2
-      text: "Improved location data retrieval ~25% by optimizing REST APIs and PostgreSQL query paths for clinics."
-      sources: [commit-the-change.fact.2, commit-the-change.metric.2]
+      text: "Refactored clinic REST APIs and implemented Zustand to synchronize location data across React components."
+      sources: [commit-the-change.fact.2, commit-the-change.fact.5]
     - id: commit-the-change.bullet.3
-      text: "Cut dashboard load time from ~40s to ~30s by improving React rendering and backend loading."
+      text: "Cut a clinic dashboard’s load time from 40 to 30 seconds by tuning React rendering and data loading."
       sources: [commit-the-change.fact.4, commit-the-change.metric.3]
 
 - id: uci-scalesense
@@ -263,6 +262,7 @@
     - Colin owned the configurable layouts, dataset generation pipeline, and co-simulation refactor. Credit original SUMO integration, labeling, and model evaluation as team efforts. Do not claim model authorship.
     - Report the placement finding only for the layouts tested. Do not claim a specific winning layout or an accuracy gain for PointNet or RadarGNN.
     - The 62% reduction applies to recording time in the matched 14-radar benchmark. The 0.05 s simulation step is not a real-time guarantee. Keep campaign totals separate from the earlier 1.85M-return study.
+    - "The two sensor shutdown bullets describe the same restart fix. Use only one per resume."
   facts:
     - id: uci-scalesense.fact.1
       text: "Designed configurable radar layouts and dataset generation for ScaleSense and refactored the CARLA-SUMO pipeline."
@@ -300,6 +300,8 @@
       text: "The team compared roadside radar layouts and found that placement mattered more for coverage than sensor count because overlapping views reduced occlusion."
     - id: uci-scalesense.fact.18
       text: "Verified existing labeling, Doppler and signal processing, and PointNet training data preparation on samples from the new recorder."
+    - id: uci-scalesense.fact.19
+      text: "Preprocessed ScaleSense radar returns for the team’s PyTorch evaluation of PointNet and RadarGNN."
   metrics:
     - id: uci-scalesense.metric.1
       kind: count
@@ -329,17 +331,19 @@
       text: "Unified SUMO and CARLA under one Python controller to align radar, camera, and ground truth by frame ID."
       sources: [uci-scalesense.fact.4, uci-scalesense.fact.13]
     - id: uci-scalesense.bullet.9
-      text: "Fixed sensor shutdown so two 11-scenario runs each saved 52,800 complete frames on one CARLA server."
-      sources: [uci-scalesense.fact.15, uci-scalesense.metric.6]
+      alternative_group: sensor-restart
+      text: "Fixed CARLA restart failures by waiting for pending sensor data before removing sensors between runs."
+      sources: [uci-scalesense.fact.15]
     - id: uci-scalesense.bullet.3
-      text: "Compared 4-, 8-, 12-, and 14-radar layouts and found placement mattered more for coverage than sensor count."
+      text: "Discovered that radar placement affected coverage more than sensor count in layouts our team tested."
       sources: [uci-scalesense.fact.17, uci-scalesense.metric.4]
     - id: uci-scalesense.bullet.4
-      text: "Helped evaluate PointNet and RadarGNN in PyTorch on synthetic roadside radar data."
-      sources: [uci-scalesense.fact.9]
+      text: "Preprocessed ScaleSense radar returns for our team’s PyTorch evaluation of PointNet and RadarGNN."
+      sources: [uci-scalesense.fact.9, uci-scalesense.fact.19]
     - id: uci-scalesense.bullet.5
-      text: "Verified ~429M radar returns across 739,200 scans per run in two 11-scenario campaigns."
-      sources: [uci-scalesense.metric.6]
+      alternative_group: sensor-restart
+      text: "Fixed CARLA restart failures so two consecutive 11-scenario runs each recorded about 429M radar returns."
+      sources: [uci-scalesense.fact.15, uci-scalesense.metric.6]
     - id: uci-scalesense.bullet.6
       text: "Extended the map editor to configure radar and camera layouts, select sites, and reuse traffic routes."
       sources: [uci-scalesense.fact.6, uci-scalesense.fact.16]
@@ -349,9 +353,6 @@
     - id: uci-scalesense.bullet.8
       text: "Exported radar and camera poses in a shared CARLA coordinate system for sensor calibration."
       sources: [uci-scalesense.fact.12]
-    - id: uci-scalesense.bullet.10
-      text: "Validated the new recorder with existing radar labeling, signal processing, and PointNet data pipelines."
-      sources: [uci-scalesense.fact.18]
     - id: uci-scalesense.bullet.11
-      text: "Reused traffic seeds and sensor configurations for repeatable comparisons of roadside radar layouts."
+      text: "Designed ScaleSense to replay the same traffic from saved seeds when comparing roadside radar layouts."
       sources: [uci-scalesense.fact.11]

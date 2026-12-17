@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from jobapps.career import load_career_bank
+from jobapps.generate import career_prompt_block
 from jobapps.models import Job, LayoutBudget, split_skill_items
 from jobapps.plan import build_application_plan
 
@@ -77,7 +79,9 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan.cover_letter_source_ids[:2], ["uci-scalesense", "mk-lending"])
         self.assertEqual(plan.evidence_bullet_ids["uci-scalesense"][0], "uci-scalesense.bullet.1")
         self.assertLessEqual(plan.layout.max_experiences * plan.layout.max_experience_bullets, 4)
-        self.assertEqual(plan.layout.project_bullets, 3)
+        self.assertEqual(plan.layout.project_bullets, 2)
+        for project_id in plan.project_ids:
+            self.assertGreaterEqual(len(plan.evidence_bullet_ids[project_id]), plan.layout.project_bullets)
         self.assertEqual(sum("pandas" in group.items for group in plan.skill_groups), 1)
         self.assertTrue(any("DuckDB" in group.items for group in plan.skill_groups))
 
@@ -104,10 +108,22 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan.skill_groups[0].category, "Frontend")
         self.assertEqual(plan.skill_groups[0].items, "Tailwind CSS")
 
+    def test_writer_receives_one_ranked_version_of_each_fix(self) -> None:
+        job = Job(company="Example", title="Simulation Engineer", description="CARLA and Unity simulation")
+        plan = build_application_plan(job, self.bank, log_ranking=False)
+        payload = json.loads(career_prompt_block(self.bank, plan))
+        records = {r["id"]: r for r in payload["projects"] + payload["research"]}
+        for key, alternatives in (("uci-scalesense", (5, 9)), ("unity-rl", (1, 3))):
+            bullets = records[key]["bullets"]
+            ids = [b["id"] for b in bullets if not b["text"].startswith("Stack:")]
+            self.assertEqual(ids, plan.evidence_bullet_ids[key])
+            self.assertEqual(sum(f"{key}.bullet.{n}" in ids for n in alternatives), 1)
+        self.assertTrue(records["unity-rl"]["bullets"][-1]["text"].startswith("Stack:"))
+
     def test_other_profiles_have_distinct_evidence_and_surface_specialized_gaps(self) -> None:
         cases = (
             ("Backend Engineer", "Build REST APIs in Node.js and PostgreSQL.", "backend", "canvas-notion", "experience", []),
-            ("Frontend Engineer", "Build accessible React interfaces.", "frontend", "personal-website", "experience", []),
+            ("Frontend Engineer", "Build accessible React interfaces.", "frontend", "reel-in", "experience", []),
             ("Full-Stack Engineer", "Ship dashboards, APIs, and auth.", "full-stack", "reel-in", "experience", []),
             ("Simulation Engineer", "Build repeatable CARLA scenarios.", "simulation", "unity-rl", "research", []),
             ("Compiler Backend Engineer", "Develop LLVM code generation.", "compilers", "unix-shell", "projects", ["LLVM", "code generation"]),

@@ -20,7 +20,7 @@
     Combined Humsavar and dbNSFP, then trained neural-network classifiers on the
     resulting data.
   claim_limits:
-    - The available notes do not establish the evaluation protocol or isolate the effect of joining the datasets. Omit the reported F1 values and any causal improvement claim until verified.
+    - Report ROC-AUC as two absolute scores on the same held-out test set. Do not infer an F1 score, a relative percentage gain, data leakage, or a causal effect from joining the datasets.
   facts:
     - id: genome-sequencing.fact.1
       text: Built a machine-learning and data-engineering pipeline for genetic variant classification using Python, DuckDB, pandas, PyTorch, and scikit-learn.
@@ -30,17 +30,19 @@
       text: Trained neural-network classification models on the resulting dataset.
     - id: genome-sequencing.fact.4
       text: Used pandas and Matplotlib to explore the combined data before model tuning.
-  metrics: []
+    - id: genome-sequencing.fact.5
+      text: "Filtered outliers and applied class weights for underrepresented classes. Both models were evaluated on the same untouched test set."
+  metrics:
+    - id: genome-sequencing.metric.1
+      kind: absolute
+      text: "ROC-AUC rose from 0.80 to 0.90 on the same held-out test set."
   bullets:
     - id: genome-sequencing.bullet.1
-      text: Joined and preprocessed Humsavar and dbNSFP in DuckDB and pandas for genetic-variant classification.
-      sources: [genome-sequencing.fact.1, genome-sequencing.fact.2]
+      text: "Joined Humsavar and dbNSFP in DuckDB and trained a PyTorch model to classify genetic variants."
+      sources: [genome-sequencing.fact.1, genome-sequencing.fact.2, genome-sequencing.fact.3]
     - id: genome-sequencing.bullet.2
-      text: Used pandas and Matplotlib to explore the combined variant dataset before tuning the classifiers.
-      sources: [genome-sequencing.fact.4]
-    - id: genome-sequencing.bullet.3
-      text: Trained PyTorch neural classifiers on the processed dataset to distinguish genetic variant classes.
-      sources: [genome-sequencing.fact.1, genome-sequencing.fact.3]
+      text: "Filtered outliers and applied class weights. ROC-AUC rose from 0.80 to 0.90 on the same held-out test set."
+      sources: [genome-sequencing.fact.5, genome-sequencing.metric.1]
     - id: genome-sequencing.bullet.4
       text: "Stack: Python, DuckDB, pandas, PyTorch, scikit-learn."
       sources: []
@@ -81,13 +83,10 @@
   metrics: []
   bullets:
     - id: tumor-classification.bullet.1
-      text: Built a PyTorch residual neural network to classify tumors in medical scans.
+      text: "Built a PyTorch residual network to classify tumors in scans and compared configurations by grid search."
       sources: [tumor-classification.fact.1, tumor-classification.fact.2]
-    - id: tumor-classification.bullet.2
-      text: Compared residual network configurations through a grid search using pandas, Matplotlib, and PyTorch.
-      sources: [tumor-classification.fact.2]
     - id: tumor-classification.bullet.3
-      text: Implemented Grad-CAM in PyTorch to inspect which regions of medical scans influenced model predictions.
+      text: "Implemented Grad-CAM in PyTorch to inspect which regions of medical scans influenced model predictions."
       sources: [tumor-classification.fact.1, tumor-classification.fact.3]
     - id: tumor-classification.bullet.4
       text: "Stack: Python, PyTorch, scikit-learn, pandas."
@@ -130,13 +129,10 @@
       text: The GitHub Actions workflow schedules 1 sync per day, as defined in .github/workflows/sync.yml.
   bullets:
     - id: canvas-notion.bullet.1
-      text: Automated daily assignment sync via Canvas and Notion REST APIs using Python and GitHub Actions.
+      text: "Automated daily assignment sync via Canvas and Notion REST APIs using Python and GitHub Actions."
       sources: [canvas-notion.fact.1, canvas-notion.fact.2, canvas-notion.fact.5, canvas-notion.metric.1]
-    - id: canvas-notion.bullet.2
-      text: Engineered metadata transformation pipeline to calculate task priority and effort using custom heuristics.
-      sources: [canvas-notion.fact.2, canvas-notion.fact.3]
     - id: canvas-notion.bullet.3
-      text: Implemented idempotent logic with Canvas Assignment IDs to ensure consistency and prevent duplicate entries.
+      text: "Matched assignments by Canvas ID so repeated syncs updated existing Notion tasks without creating duplicates."
       sources: [canvas-notion.fact.4]
     - id: canvas-notion.bullet.4
       text: "Stack: Python, Canvas API, Notion API, GitHub Actions."
@@ -179,13 +175,10 @@
       text: Components reused by 5+ developers.
   bullets:
     - id: reel-in.bullet.1
-      text: Built a React and TypeScript platform for project discovery used by ~50 university students.
+      text: "Built a PostgreSQL-backed API for a React site where about 50 university students discovered projects."
       sources: [reel-in.fact.1, reel-in.fact.2, reel-in.metric.1]
-    - id: reel-in.bullet.2
-      text: Built REST API routes backed by PostgreSQL to serve project-page data to the React frontend.
-      sources: [reel-in.fact.2]
     - id: reel-in.bullet.3
-      text: Implemented navbar, modals, and cards using React and CSS, reused by 5+ developers across the project team.
+      text: "Built reusable React navigation, modals, and cards that 5+ developers on the team used across the application."
       sources: [reel-in.fact.3, reel-in.metric.2]
     - id: reel-in.bullet.4
       text: "Stack: JavaScript, TypeScript, CSS, React, PostgreSQL."
@@ -215,6 +208,8 @@
     and time-of-flight sensors, and AWS. Processed sensor readings to trigger
     buzzer feedback and relayed data from the ESP32 to AWS for a Bluetooth/voice
     feature. Debugged physical hardware directly.
+  claim_limits:
+    - "Use the trial count for combined detection and announcement only. Do not attribute the result to either stage alone."
   facts:
     - id: smart-step.fact.1
       text: Developed an assistive embedded system designed to help visually impaired users detect obstacles and elevation changes.
@@ -224,61 +219,26 @@
       text: Sensor readings were processed to identify incoming objects and terrain changes and trigger feedback for the user.
     - id: smart-step.fact.4
       text: Worked directly with physical hardware debugging and developed cloud/Bluetooth functionality through the ESP32.
+    - id: smart-step.fact.5
+      text: "Used an Arduino board to power sensors and process readings, and an ESP32 for wireless communication."
+    - id: smart-step.fact.6
+      text: "Integrated ESP32, AWS and Bluetooth voice alerts. A successful end-to-end trial required both hazard detection and a spoken alert."
   metrics:
-    - id: smart-step.metric.1
-      kind: absolute
-      text: Approximately 80% obstacle/elevation detection accuracy (absolute accuracy, not an 80% relative gain).
-    - id: smart-step.metric.2
-      kind: absolute
-      text: Approximately 90% accuracy for the Bluetooth/voice feature in trials (absolute accuracy).
+    - id: smart-step.metric.3
+      kind: count
+      text: "In 80 of 100 trials the cane both detected a hazard and announced it via a voice alert."
   bullets:
     - id: smart-step.bullet.1
-      text: Built a smart cane using ultrasonic and time-of-flight sensors with ~80% obstacle/elevation detection accuracy.
-      sources: [smart-step.fact.1, smart-step.fact.2, smart-step.metric.1]
+      text: "Used an Arduino to power sensors and process readings, and an ESP32 for wireless communication."
+      sources: [smart-step.fact.2, smart-step.fact.5]
     - id: smart-step.bullet.2
-      text: Converted live sensor readings into buzzer alerts for approaching obstacles and elevation changes.
+      text: "Converted live sensor readings into buzzer alerts when the cane detected obstacles or elevation changes."
       sources: [smart-step.fact.3]
     - id: smart-step.bullet.3
-      text: Relayed data from ESP32 to AWS cloud for a Bluetooth voice feature with approximately 90% accuracy in trials.
-      sources: [smart-step.fact.4, smart-step.metric.2]
+      text: "Integrated ESP32, AWS, and Bluetooth voice alerts to correctly identify and announce hazards in 80 of 100 trials."
+      sources: [smart-step.fact.4, smart-step.fact.6, smart-step.metric.3]
     - id: smart-step.bullet.4
       text: "Stack: C, PlatformIO, Arduino, ESP32, AWS."
-      sources: []
-
-- id: personal-website
-  name: Personal Website
-  url: https://colinkwon914.com/
-  start: Jan. 2026
-  end: Mar. 2026
-  tracks: [default]
-  tags: [frontend, portfolio]
-  domains: [web]
-  technologies:
-    - Next.js
-    - React
-    - Tailwind CSS
-    - Zustand
-    - Radix UI
-  stack: Next.js, React, Tailwind CSS, Zustand, Radix UI
-  summary: >
-    Built a personal software-engineering portfolio using Next.js, React, Tailwind CSS,
-    Zustand, and Radix UI as a production-facing showcase for software, research, and
-    engineering work.
-  facts:
-    - id: personal-website.fact.1
-      text: Built a personal software-engineering portfolio using Next.js, React, Tailwind CSS, Zustand, and Radix UI.
-    - id: personal-website.fact.2
-      text: Implemented persistent light/dark theme state with Zustand and localStorage alongside responsive navigation.
-  metrics: []
-  bullets:
-    - id: personal-website.bullet.1
-      text: Built and deployed a responsive portfolio using Next.js, React, Tailwind CSS, Zustand, and Radix UI.
-      sources: [personal-website.fact.1]
-    - id: personal-website.bullet.2
-      text: Implemented persistent light/dark theme state with Zustand and localStorage alongside responsive navigation.
-      sources: [personal-website.fact.2]
-    - id: personal-website.bullet.3
-      text: "Stack: Next.js, React, Tailwind CSS, Zustand, Radix UI."
       sources: []
 
 - id: unity-rl
@@ -303,6 +263,8 @@
     through locomotion, target navigation, block pushing, and self-play. Diagnosed
     reward hacking such as sliding and crawling, and iterated rewards until
     locomotion stabilized.
+  claim_limits:
+    - "Describe the sliding problem and reward change only once. Attribute the trained agent’s performance to the team. Self-play was a later experiment."
   facts:
     - id: unity-rl.fact.1
       text: Built and trained a physics-based reinforcement-learning agent using Unity ML-Agents, PPO, C#, and TensorBoard.
@@ -312,6 +274,16 @@
       text: Worked with a ragdoll-like agent containing numerous independently controlled joints and a large continuous observation/action space.
     - id: unity-rl.fact.4
       text: Diagnosed reward hacking including sliding, crawling, falling sideways, and other strategies that increased reward while failing intended locomotion.
+    - id: unity-rl.fact.5
+      text: "Penalized chest and hip contact with the floor in response to sliding during locomotion training."
+    - id: unity-rl.fact.6
+      text: "The PPO policy received body rotations, velocities and distance to the target block."
+    - id: unity-rl.fact.7
+      text: "The team’s Unity agent learned to walk to a block and push it out of the arena."
+    - id: unity-rl.fact.8
+      text: "Tracked initial loss and subsequent recovery of balance when the agent transitioned from block pushing to self-play."
+    - id: unity-rl.fact.9
+      text: "Compared TensorBoard rewards and episode lengths with Unity replays to distinguish early falls from fast wins."
   metrics:
     - id: unity-rl.metric.1
       kind: count
@@ -324,23 +296,25 @@
       text: Later self-play experimentation ran for approximately 25M steps.
   bullets:
     - id: unity-rl.bullet.1
-      text: Refined PPO rewards for a Unity humanoid agent controlling 16 articulated joints.
-      sources: [unity-rl.fact.1, unity-rl.metric.1]
+      alternative_group: reward-hacking
+      text: "Penalized chest and hip contact with the floor after a Unity agent learned to slide instead of walking."
+      sources: [unity-rl.fact.4, unity-rl.fact.5]
     - id: unity-rl.bullet.2
-      text: Integrated joint rotations, velocities, targets, and arena boundaries into RL observations.
-      sources: [unity-rl.fact.3]
+      text: "Fed body rotations, velocities, and distance to a target block into a PPO policy for a Unity agent."
+      sources: [unity-rl.fact.1, unity-rl.fact.6]
     - id: unity-rl.bullet.3
-      text: Diagnosed crawling, sliding, and balancing reward hacks during PPO training.
+      alternative_group: reward-hacking
+      text: "Diagnosed reward hacking in PPO training when the Unity agent earned rewards by crawling or sliding."
       sources: [unity-rl.fact.4]
     - id: unity-rl.bullet.4
-      text: Contributed to stable locomotion after 45M+ Unity ML-Agents training steps.
-      sources: [unity-rl.metric.2]
+      text: "After 45M+ training steps, our Unity agent learned to walk to a block and push it out of the arena."
+      sources: [unity-rl.fact.2, unity-rl.fact.7, unity-rl.metric.2]
     - id: unity-rl.bullet.5
-      text: Trained self-play policies for approximately 25M additional environment steps.
-      sources: [unity-rl.metric.3]
+      text: "Tracked how a Unity agent lost and regained balance when it switched from block pushing to self-play."
+      sources: [unity-rl.fact.8]
     - id: unity-rl.bullet.6
-      text: Analyzed training behavior with TensorBoard to identify reward and locomotion failures.
-      sources: [unity-rl.fact.1]
+      text: "Compared TensorBoard rewards and episode lengths with Unity replays to distinguish fast wins from falls."
+      sources: [unity-rl.fact.9]
     - id: unity-rl.bullet.7
       text: "Stack: Unity ML-Agents, PPO, C#, TensorBoard."
       sources: []
@@ -375,17 +349,14 @@
   metrics: []
   bullets:
     - id: unix-shell.bullet.1
-      text: Built a Unix shell in C using fork, exec, wait, and pipe for command execution.
+      text: "Built a Unix shell in C that used fork, exec, and pipes to run multiple commands in a pipeline."
       sources: [unix-shell.fact.1, unix-shell.fact.2]
     - id: unix-shell.bullet.2
-      text: Implemented I/O redirection with dup2 and managed parent/child file descriptors.
-      sources: [unix-shell.fact.3]
-    - id: unix-shell.bullet.3
-      text: Added multi-process pipelines by connecting commands through Unix pipes.
-      sources: [unix-shell.fact.2]
+      text: "Used dup2 to redirect standard input and output and managed file descriptors across parent and child processes."
+      sources: [unix-shell.fact.2, unix-shell.fact.3]
     - id: unix-shell.bullet.4
-      text: Handled signals, invalid commands, and child-process cleanup for reliable execution.
-      sources: [unix-shell.fact.3]
+      text: "Handled signals and used wait to reap child processes after commands finished in the Unix shell."
+      sources: [unix-shell.fact.2, unix-shell.fact.3]
     - id: unix-shell.bullet.5
       text: "Stack: C, POSIX, Linux."
       sources: []
@@ -404,11 +375,10 @@
     - Unity
   stack: Python, PyTorch, Unity, EMG
   summary: >
-    In-progress ML-driven control system that converts forearm electromyography
-    (EMG) signals into robotic-arm movement commands. Pipeline resembles EMG
-    acquisition → filtering → windowing/features → ML classification → movement
-    command, with Python/PyTorch for learning and Unity simulation before hardware
-    deployment. No performance metrics yet.
+    Developing an EMG pipeline for robotic-arm commands. Filtering and windowing
+    multichannel forearm signals for a PyTorch gesture classifier.
+  claim_limits:
+    - "This is work in progress. Unity testing is exploratory. Do not claim measured performance or physical arm deployment."
   facts:
     - id: emg-robotic-arm.fact.1
       text: Developing an ML-driven control system that converts forearm electromyography (EMG) signals into robotic-arm movement commands.
@@ -419,17 +389,11 @@
   metrics: []
   bullets:
     - id: emg-robotic-arm.bullet.1
-      text: Developing an EMG pipeline that maps forearm muscle signals to robotic-arm commands.
+      text: "Developing a pipeline that maps forearm electromyography (EMG) signals to robotic-arm commands."
       sources: [emg-robotic-arm.fact.1]
     - id: emg-robotic-arm.bullet.2
-      text: Building signal-processing and PyTorch classification workflows for EMG gesture recognition.
-      sources: [emg-robotic-arm.fact.2]
-    - id: emg-robotic-arm.bullet.3
-      text: Using simulation to evaluate arm-control accuracy and stability before hardware deployment.
-      sources: [emg-robotic-arm.fact.3]
-    - id: emg-robotic-arm.bullet.4
-      text: Designing gesture-to-motion mappings for eventual transfer to a physical robotic arm.
-      sources: [emg-robotic-arm.fact.1]
+      text: "Filtering multichannel forearm EMG signals and dividing them into windows for a PyTorch gesture classifier."
+      sources: [emg-robotic-arm.fact.2, emg-robotic-arm.fact.3]
     - id: emg-robotic-arm.bullet.5
       text: "Stack: Python, PyTorch, Unity, EMG."
       sources: []

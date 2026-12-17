@@ -59,7 +59,7 @@ def _profile_layout(template: str, profile: RoleProfile, layout: LayoutBudget | 
     if profile == "ml":
         return budget.model_copy(update={
             "min_experiences": 1, "max_experiences": 2, "min_experience_bullets": 1,
-            "max_experience_bullets": 2, "project_bullets": 3, "max_research_bullets": 4,
+            "max_experience_bullets": 2, "max_research_bullets": 4,
         })
     if profile in {"simulation", "compilers", "embedded"}:
         return budget.model_copy(update={
@@ -82,7 +82,11 @@ def _evidence_order(job: Job, profile: RoleProfile, record: ExperienceRecord | P
         return bullet.id == lead_bullet, 3 * matches + len(tokenize(proof) & job_tokens)
 
     bullets = [bullet for bullet in record.bullets if not is_stack_bullet(bullet.text)]
-    return [bullet.id for bullet in sorted(bullets, key=priority, reverse=True)]
+    # Pick the strongest role-specific wording for each accomplishment.
+    best: dict[str, str] = {}
+    for bullet in sorted(bullets, key=priority, reverse=True):
+        best.setdefault(bullet.alternative_group or bullet.id, bullet.id)
+    return list(best.values())
 
 
 def _evidence_gaps(job: Job, profile: RoleProfile, bank: CareerBank) -> list[str]:

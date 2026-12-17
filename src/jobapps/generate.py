@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from jobapps.career import CareerBank
+from jobapps.career import CareerBank, ExperienceRecord, ProjectRecord
 from jobapps.config import (
     COVER_LETTER_EXAMPLE_PATH,
     checker_model,
@@ -24,6 +24,7 @@ from jobapps.models import (
     Job,
     ReviewResult,
     TailoredResume,
+    is_stack_bullet,
     overlong_answer_issues,
 )
 from jobapps.plan import selected_experiences, selected_projects, selected_research
@@ -54,8 +55,10 @@ content bullets, with the same length and source rules as experience.
 dates from the career bank when present.
 - Each content bullet must be one printed line of {min_chars}-{max_chars} characters. \
 Prefer filling the line when facts allow; never exceed {max_chars}.
-- Start from the canonical bullets and expand with grounded tech and impact from \
-facts/metrics. Attach at least one valid fact/metric source id on every content bullet.
+- Select distinct accomplishments from each record's evidence_bullet_ids. \
+Prefer the reviewed bullet wording verbatim when it fits the role. Tailor only \
+with the record's facts and metrics. Never repeat the same fix or result. \
+Attach at least one valid fact/metric source id on every content bullet.
 - Cite sources that belong to that experience or project only. Unknown ids are invalid.
 - Respect each record's claim_limits. For evaluation claims, distinguish dataset size \
 from evaluation split size, methods from findings, and individual work from team work. \
@@ -216,11 +219,21 @@ Eligibility requirements and confirmed availability: {_dump(job.eligibility.mode
 
 def career_prompt_block(bank: CareerBank, plan: ApplicationPlan) -> str:
     """Supply only the planner's selected career records."""
+    def ranked_payload(record: ExperienceRecord | ProjectRecord) -> dict[str, object]:
+        payload = record.prompt_payload()
+        order = plan.evidence_bullet_ids.get(record.id)
+        if order is not None:
+            by_id = {bullet.id: bullet for bullet in record.bullets}
+            ranked = [by_id[key] for key in order if key in by_id]
+            ranked.extend(bullet for bullet in record.bullets if is_stack_bullet(bullet.text))
+            payload["bullets"] = [bullet.model_dump() for bullet in ranked]
+        return payload
+
     return _dump(
         {
-            "experiences": [item.prompt_payload() for item in selected_experiences(plan, bank)],
-            "research": [item.prompt_payload() for item in selected_research(plan, bank)],
-            "projects": [item.prompt_payload() for item in selected_projects(plan, bank)],
+            "experiences": [ranked_payload(item) for item in selected_experiences(plan, bank)],
+            "research": [ranked_payload(item) for item in selected_research(plan, bank)],
+            "projects": [ranked_payload(item) for item in selected_projects(plan, bank)],
             "education": [item.model_dump() for item in bank.profile.education],
             "awards": list(bank.profile.awards),
         }

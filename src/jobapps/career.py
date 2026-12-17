@@ -74,6 +74,7 @@ class CanonicalBullet(BaseModel):
     id: str
     text: str
     sources: list[str] = Field(default_factory=list)
+    alternative_group: str = Field(default="", exclude=True)
 
 
 class ExperienceRecord(BaseModel):

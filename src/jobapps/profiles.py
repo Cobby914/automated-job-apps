@@ -28,7 +28,7 @@ ROLE_FOCI: dict[RoleProfile, RoleFocus] = {
     ),
     "frontend": RoleFocus(
         "swe", ("front end", "frontend", "ui engineer", "user interfaces", "design systems"),
-        ("tena", "commit-the-change", "mk-lending", "reel-in", "personal-website"),
+        ("tena", "commit-the-change", "mk-lending", "reel-in"),
         "Lead with shipped interfaces, admin workflows, rendering performance, and user-facing decisions.",
         ("Languages", "Frontend", "Backend/Data"),
     ),
