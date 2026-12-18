@@ -353,12 +353,13 @@ def load_career_bank(directory: Path | None = None) -> CareerBank:
     if not isinstance(courses_raw, list):
         raise ValueError(f"Courses file must be a YAML list: {courses_path}")
 
+    skills_path = root / "skills.yaml"
     bank = CareerBank(
         profile=profile,
         experiences=[ExperienceRecord.model_validate(item) for item in experiences_raw],
         projects=[ProjectRecord.model_validate(item) for item in projects_raw],
         courses=[CourseRecord.model_validate(item) for item in courses_raw],
-        skills=load_skills_inventory(root / "skills.yaml"),
+        skills=load_skills_inventory(skills_path) if skills_path.is_file() else SkillsInventory(),
     )
     _validate_unique_ids(bank)
     _validate_canonical_sources(bank)

@@ -293,17 +293,19 @@ class PipelineIntegrationTests(unittest.TestCase):
         job = Job(
             company="Stripe",
             title="Backend Engineer",
-            description="Python TypeScript PostgreSQL REST APIs Node.js.",
+            description="Python TypeScript PostgreSQL REST APIs Node.js. Requires Zig.",
             cover_letter=False,
         )
         plan = build_application_plan(job, bank)
+        from jobapps.models import SkillGroup
         draft = _valid_draft(bank, plan)
+        draft.skills = [SkillGroup(category="Role requires", items="Zig, Python, Docker")]
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             job_path = root / "stripe.yaml"
             job_path.write_text(
                 "company: Stripe\ntitle: Backend Engineer\n"
-                "description: Python TypeScript PostgreSQL REST APIs Node.js.\n"
+                "description: Python TypeScript PostgreSQL REST APIs Node.js. Requires Zig.\n"
                 "cover_letter: false\n",
                 encoding="utf-8",
             )
@@ -333,6 +335,9 @@ class PipelineIntegrationTests(unittest.TestCase):
                                         return_value=None,
                                     ):
                                         result = process_job_file(job_path)
+            for name, field in (("application_plan", "skill_groups"), ("resume_final", "skills")):
+                saved = json.loads((result.output_dir / "meta" / f"{name}.json").read_text(encoding="utf-8"))
+                self.assertEqual(saved[field], [{"category": "Role requires", "items": "Zig, Python"}])
             mock_cover.assert_not_called()
             self.assertFalse(result.job.cover_letter)
 

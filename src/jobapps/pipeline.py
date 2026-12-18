@@ -75,6 +75,9 @@ from jobapps.models import (
     load_connections,
     load_job,
     overlong_bullet_issues,
+    normalize_skill_name,
+    posting_skills,
+    split_skill_items,
     parse_issue_location,
     review_issue_text,
 )
@@ -837,7 +840,6 @@ def process_job_file(job_path: Path) -> ProcessResult:
     bank = get_career_bank()
     connections = load_connections(CONNECTIONS_PATH)
     referral = match_connection(job.company, connections)
-    allowed = bank.skills.allowed_names()
 
     duplicate = find_duplicate(job)
     if duplicate is not None:
@@ -913,10 +915,21 @@ def process_job_file(job_path: Path) -> ProcessResult:
         stage = "planned"
 
     stacks = _project_stacks(bank)
-    if _stage_at_least(stage, "resume_drafted"):
+    draft_saved = _stage_at_least(stage, "resume_drafted")
+    if draft_saved:
         draft = DraftResume.model_validate(_read_json(meta_dir / "resume_draft.json"))
     else:
         draft, context_chars = generate_resume_draft(job, plan, bank)
+        plan.skill_groups = posting_skills(job.description, draft.skills, plan.layout.max_skill_groups)
+        draft.skills = list(plan.skill_groups)
+        _write_json(meta_dir / "application_plan.json", plan.model_dump())
+
+    allowed = {
+        normalize_skill_name(item)
+        for group in plan.skill_groups
+        for item in split_skill_items(group.items)
+    }
+    if not draft_saved:
         metrics.generation_attempts += 1
         metrics.context_chars = context_chars
         draft = apply_mechanical_fixes(draft, plan, bank.profile.education, stacks, bank)

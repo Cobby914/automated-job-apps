@@ -763,6 +763,39 @@ def normalize_skill_name(name: str) -> str:
     return " ".join(name.strip().split()).casefold()
 
 
+def posting_skills(description: str, groups: list[SkillGroup], max_groups: int) -> list[SkillGroup]:
+    """Keep distinct verbatim posting terms, with required terms taking priority."""
+    if max_groups < 1:
+        return []
+    source = " ".join(description.split())
+    buckets: dict[str, list[str]] = {"Role requires": [], "Role uses": [], "Role prefers": []}
+    for group in groups:
+        label = group.category.strip()
+        buckets.get(label, buckets["Role uses"]).extend(split_skill_items(group.items))
+
+    seen: set[str] = set()
+    result: list[SkillGroup] = []
+    for label, items in buckets.items():
+        matches = []
+        for item in items:
+            key = normalize_skill_name(item)
+            if key in seen or not key:
+                continue
+            # Avoid partial matches such as Java in JavaScript or C in C++.
+            match = re.search(r"(?<![\w+#.])" + re.escape(key) + r"(?![\w+#]|\.\w)", source, re.I)
+            if match:
+                seen.add(key)
+                matches.append(match.group())
+        if matches:
+            result.append(SkillGroup(category=label, items=", ".join(matches)))
+    if len(result) > max_groups:
+        tail = result[max_groups - 1:]
+        result = result[:max_groups - 1] + [
+            SkillGroup(category="Role keywords", items=", ".join(g.items for g in tail))
+        ]
+    return result
+
+
 def parse_skills_bank(text: str) -> tuple[dict[str, list[str]], list[SkillGroup]]:
     """Parse a markdown skills bank into inventory categories and the default mix.
 

@@ -10,7 +10,7 @@ Writing, review, and repair go through `src/jobapps/llm.py`. Callers never branc
 Job YAML
   → duplicate / near-duplicate fingerprint (skip if already processed)
   → optional plan reuse for a similar same-company posting
-  → ApplicationPlan (role profile, eligibility, evidence priorities, supported skills)
+  → ApplicationPlan (role profile, eligibility, evidence priorities)
   → Resume draft (LLM, selected records only)
   → Python validation (length, skills, source IDs, numeric claims vs metric sources)
   → Semantic review (cheap checker, escalate only on issues)
@@ -24,7 +24,7 @@ Job YAML
   → Notion + notification
 ```
 
-Python owns objective checks: bullet length, skill whitelist, section counts, page counts, duplicate detection, template choice, relevance ranking, trimming, and source-ID / metric validity. The LLM reviewer owns subjective checks (relevance, voice, misleading claims). Repairs rewrite one located bullet or paragraph, not the whole resume.
+Python owns objective checks: bullet length, posting keyword matches, section counts, page counts, duplicate detection, template choice, relevance ranking, trimming, and source-ID / metric validity. The LLM reviewer owns subjective checks (relevance, voice, misleading claims). Repairs rewrite one located bullet or paragraph, not the whole resume.
 
 Every generated experience/project bullet must cite at least one fact or metric ID from that same record. Unknown IDs and numeric claims that are not in the cited metrics are rejected as `invalid_provenance`.
 
@@ -41,7 +41,7 @@ A PDF failure restarts from rendering. A Notion failure does not regenerate the 
 | `career/profile.yaml` | Contact and education |
 | `career/experiences.yaml` | Jobs/internships with facts, metrics, canonical bullets, and source IDs |
 | `career/projects.yaml` | Projects with the same sourced structure |
-| `career/skills.yaml` | Allowed skill inventory plus recommended groups |
+| `career/skills.yaml` | Optional reference inventory for legacy ranking helpers |
 | `resume_templates/*.yaml` | Track layouts (`swe`, `ai`, `default`) |
 | `resume_templates/default.tex.j2` | Resume LaTeX layout |
 | `cover_letter_templates/default.tex.j2` | Cover letter layout |
@@ -98,9 +98,9 @@ notes: ""
 
 A copy lives at `jobs/samples/stripe-backend.yaml`.
 
-The planner chooses a role profile from the title and job description. Profiles include `backend`, `frontend`, `full-stack`, `ml`, `simulation`, `compilers`, `embedded`, and `general`. Set `role_profile` to override that choice. Profiles change which records and bullets lead, how much space each section gets, and which demonstrated skills appear. `template: swe`, `template: ai`, or `template: default` overrides the template family.
+The planner chooses a role profile from the title and job description. Profiles include `backend`, `frontend`, `full-stack`, `ml`, `simulation`, `compilers`, `embedded`, and `general`. Set `role_profile` to override that choice. Profiles change which records and bullets lead and how much space each section gets. `template: swe`, `template: ai`, or `template: default` overrides the template family.
 
-The Technical Skills section starts with matches between the posting and `career/skills.yaml`, including common name variants such as Postgres and RESTful API. Skills from the selected work or the general template's defaults fill the remaining space. Add new skills you can use to `career/skills.yaml` so all future postings can match them.
+The résumé writer extracts Technical Skills directly from each job description, including terms outside `career/skills.yaml`. “Role requires”, “Role uses”, and “Role prefers” describe the posting. Python checks the wording against the description, removes duplicates, and saves the groups in the application plan for later stages. Without matching terms, the section is omitted. Only career evidence supports personal experience claims.
 
 Set `cover_letter: false` to skip cover-letter generation, review, and PDF.
 

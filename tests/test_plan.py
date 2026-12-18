@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from jobapps.career import load_career_bank
 from jobapps.generate import career_prompt_block
-from jobapps.models import Job, LayoutBudget, split_skill_items
+from jobapps.models import Job, SkillGroup, posting_skills
 from jobapps.plan import build_application_plan
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,7 +30,7 @@ class PlanTests(unittest.TestCase):
         self.assertGreaterEqual(len(plan.experience_ids), plan.layout.min_experiences)
         self.assertLessEqual(len(plan.project_ids), plan.layout.max_projects)
         self.assertGreaterEqual(len(plan.project_ids), plan.layout.min_projects)
-        self.assertTrue(plan.skill_groups)
+        self.assertEqual(plan.skill_groups, [])
         self.assertLessEqual(len(plan.skill_groups), plan.layout.max_skill_groups)
         self.assertEqual(plan.template, "swe")
         self.assertTrue(plan.cover_letter)
@@ -49,20 +49,21 @@ class PlanTests(unittest.TestCase):
         self.assertTrue(plan.experience_scores[0].explanation)
         self.assertEqual(plan.resume_priorities[0], plan.experience_ids[0])
 
-    def test_reused_plan_keeps_ids_and_skills(self) -> None:
+    def test_reused_plan_keeps_ids_without_copying_skills(self) -> None:
         job = Job(
             company="Stripe",
             title="Backend Engineer",
             description="Python TypeScript PostgreSQL REST APIs Node.js.",
         )
         original = build_application_plan(job, self.bank)
+        original.skill_groups = [SkillGroup(category="Role uses", items="Python")]
         similar = job.model_copy(
             update={"description": "Python TypeScript PostgreSQL REST APIs Node.js. Also Kafka."}
         )
         reused = build_application_plan(similar, self.bank, reuse=original)
         self.assertEqual(reused.experience_ids, original.experience_ids)
         self.assertEqual(reused.project_ids, original.project_ids)
-        self.assertEqual(reused.skill_groups, original.skill_groups)
+        self.assertEqual(reused.skill_groups, [])
         self.assertIn("reused", reused.template_reason.casefold())
 
     def test_ml_plan_prioritizes_research_and_methods(self) -> None:
@@ -82,31 +83,21 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan.layout.project_bullets, 2)
         for project_id in plan.project_ids:
             self.assertGreaterEqual(len(plan.evidence_bullet_ids[project_id]), plan.layout.project_bullets)
-        self.assertEqual(sum("pandas" in group.items for group in plan.skill_groups), 1)
-        self.assertTrue(any("DuckDB" in group.items for group in plan.skill_groups))
 
-    def test_skills_follow_each_ml_posting_across_the_full_inventory(self) -> None:
-        job = Job(
-            company="Example",
-            title="Machine Learning Intern",
-            description="Use TensorFlow and PyTorch with Docker and Microsoft Azure. Kubernetes is a plus.",
-        )
-        first = build_application_plan(job, self.bank, log_ranking=False)
-        different = job.model_copy(update={"description": "Train agents with PPO and analyze runs in TensorBoard."})
-        second = build_application_plan(different, self.bank, reuse=first, log_ranking=False)
-        first_skills = {name for group in first.skill_groups for name in split_skill_items(group.items)}
-        second_skills = {name for group in second.skill_groups for name in split_skill_items(group.items)}
-        self.assertTrue({"TensorFlow", "PyTorch", "Docker", "Azure"} <= first_skills)
-        self.assertNotIn("Kubernetes", first_skills)
-        self.assertTrue({"PPO", "TensorBoard"} <= second_skills)
-        self.assertNotIn("Docker", second_skills)
-
-    def test_general_plan_keeps_a_matching_group_with_a_tight_budget(self) -> None:
-        job = Job(company="Example", title="Software Intern", description="Use TailwindCSS.", role_profile="general")
-        plan = build_application_plan(job, self.bank, layout=LayoutBudget(max_skill_groups=1), log_ranking=False)
-        self.assertEqual(len(plan.skill_groups), 1)
-        self.assertEqual(plan.skill_groups[0].category, "Frontend")
-        self.assertEqual(plan.skill_groups[0].items, "Tailwind CSS")
+    def test_posting_terms_are_verbatim_prioritized_and_unrestricted(self) -> None:
+        text = "Use C++, C#, .NET, JavaScript, Node.js, CI/CD and Apache  Flink. Prefer Zig."
+        groups = [
+            SkillGroup(category="Role prefers", items="Zig, C++"),
+            SkillGroup(category="Role requires", items="C++, C#, .NET, JavaScript, node.js, CI/CD, Apache Flink"),
+            SkillGroup(category="Role uses", items="C, Java, Python, NET, c++"),
+        ]
+        self.assertEqual(posting_skills(text, groups, 4), [
+            SkillGroup(category="Role requires", items="C++, C#, .NET, JavaScript, Node.js, CI/CD, Apache Flink"),
+            SkillGroup(category="Role prefers", items="Zig"),
+        ])
+        self.assertEqual(posting_skills("No technical requirements.", groups, 4), [])
+        self.assertEqual(posting_skills(text, groups, 1)[0].items,
+                         "C++, C#, .NET, JavaScript, Node.js, CI/CD, Apache Flink, Zig")
 
     def test_writer_receives_one_ranked_version_of_each_fix(self) -> None:
         job = Job(company="Example", title="Simulation Engineer", description="CARLA and Unity simulation")

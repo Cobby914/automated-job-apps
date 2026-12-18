@@ -61,7 +61,7 @@ def validate_resume(
         issues.append("Resume is missing the Projects section.")
     if not resume.education:
         issues.append("Resume is missing the Education section.")
-    if not resume.skills:
+    if not resume.skills and layout.min_skill_groups:
         issues.append("Resume is missing the Skills section.")
 
     n_exp = len(resume.experience)
@@ -463,7 +463,7 @@ def apply_mechanical_fixes(
         experience = experience[: layout.max_experiences]
     if len(projects) > layout.max_projects:
         projects = projects[: layout.max_projects]
-    skills = list(plan.skill_groups) if plan.skill_groups else list(draft.skills)
+    skills = list(plan.skill_groups)
     awards = list(draft.awards)
     if bank is not None and bank.profile.awards and not awards:
         awards = list(bank.profile.awards)
