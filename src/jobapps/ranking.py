@@ -187,10 +187,12 @@ _SKILL_ALIASES = {
     "data structures and algorithms": ("data structures & algorithms",),
     "firebase cli": ("Firebase command line tools",),
     "html/css": ("HTML and CSS", "HTML", "CSS"),
+    "integration testing": ("integration tests", "integration test"),
     "linux/unix": ("Linux", "Unix"),
     "next.js": ("NextJS", "Next JS"),
     "node.js": ("NodeJS", "Node JS"),
     "object-oriented programming": ("object oriented programming", "OOP"),
+    "oauth 2.0": ("OAuth2",),
     "postgresql": ("Postgres",),
     "react": ("React.js", "ReactJS"),
     "react native": ("React-Native",),
@@ -198,6 +200,7 @@ _SKILL_ALIASES = {
     "scikit-learn": ("scikit learn", "sklearn"),
     "sensor calibration": ("camera calibration", "radar calibration"),
     "tailwind css": ("TailwindCSS", "Tailwind"),
+    "unit testing": ("unit tests", "unit test"),
 }
 
 _SKILL_CATEGORIES = {
@@ -448,11 +451,14 @@ def select_profile_skills(
     *,
     max_groups: int,
 ) -> list[SkillGroup]:
-    """Use posting matches from the full inventory, then skills from selected work."""
+    """Use posting matches and the configured defaults for this role."""
+    fallback = skills.profile_defaults.get(role_profile)
+    if fallback is None:
+        fallback = [tech for record in records for tech in record.technologies]
     return _select_skill_groups(
         job,
         skills,
-        fallback=[tech for record in records for tech in record.technologies],
+        fallback=fallback,
         preferred_categories=ROLE_FOCI[role_profile].skill_categories,
         max_groups=max_groups,
     )

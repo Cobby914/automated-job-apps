@@ -13,6 +13,8 @@ from jobapps.ranking import (
     score_record_detailed,
     select_courses,
     select_ranked,
+    select_profile_skills,
+    select_skills,
     select_template,
     tokenize,
 )
@@ -146,12 +148,16 @@ def build_application_plan(
         *resume_priorities[:1], *experience_ids[:1], *(item.record_id for item in ranked),
     ]))[:3]
 
-    # The writer extracts skills from this posting, even when ranking is reused.
-    budget.min_skill_groups = 0
+    if profile == "general":
+        skill_groups = select_skills(job, bank.skills, template, max_groups=budget.max_skill_groups)
+    else:
+        skill_groups = select_profile_skills(job, bank.skills, profile, records, max_groups=budget.max_skill_groups)
+    budget.min_skill_groups = min(budget.min_skill_groups, len(skill_groups))
     coursework = select_courses(bank.courses, template, max_count=budget.max_courses)
     reused = (
         reuse is not None and reuse.template == template and reuse.role_profile == profile
         and reuse.experience_ids == experience_ids and reuse.project_ids == project_ids
+        and reuse.skill_groups == skill_groups
     )
     if reused:
         reason += " Reused ranking from a similar posting."
@@ -171,6 +177,7 @@ def build_application_plan(
         research_ids=research_ids,
         project_ids=project_ids,
         coursework=coursework,
+        skill_groups=skill_groups,
         layout=budget,
         cover_letter=job.cover_letter,
         cover_letter_source_ids=cover_sources,

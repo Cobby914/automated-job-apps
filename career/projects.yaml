@@ -1,3 +1,61 @@
+- id: automated-job-apps
+  name: Automated Job Applications
+  url: ""
+  start: Aug. 2026
+  end: Present
+  tracks: [swe, ai, default]
+  tags: [automation, backend, llm, structured outputs, workflow orchestration, data validation]
+  domains: [software engineering, applied ai, productivity]
+  technologies:
+    - Python
+    - Pydantic
+    - OpenAI API
+    - Anthropic API
+    - Jinja2
+    - LaTeX
+    - Notion API
+    - Docker
+    - Docker Compose
+  stack: Python, Pydantic, OpenAI API, Jinja2, LaTeX, Docker
+  summary: >
+    Built a Python pipeline that turns job YAML into tailored application
+    materials using a structured career bank. Ranked relevant evidence,
+    generated structured LLM drafts, validated claims against source records,
+    and checkpointed processing so retries can resume after completed stages.
+  claim_limits:
+    - The tool prepares materials and tracks applications. The user submits applications to employers.
+    - LLM use is API integration for generation, review, and targeted edits. Omit claims of model training, benchmark results, and hiring outcomes.
+  facts:
+    - id: automated-job-apps.fact.1
+      text: Built a Python pipeline that ranks career evidence against job descriptions and generates tailored résumés, cover letters, and screening answers from job YAML.
+    - id: automated-job-apps.fact.2
+      text: Integrated OpenAI and Anthropic behind a shared interface for schema-validated drafting, semantic review, and targeted edits.
+    - id: automated-job-apps.fact.3
+      text: Validated source IDs and numeric claims against career records and limited automated repairs to the affected bullet or paragraph.
+    - id: automated-job-apps.fact.4
+      text: Detected duplicate postings and checkpointed application stages so retries can reuse completed drafts and PDF work.
+    - id: automated-job-apps.fact.5
+      text: Rendered application materials with Jinja2 and LaTeX, checked PDF fit, and integrated with Notion for application tracking.
+    - id: automated-job-apps.fact.6
+      text: Used Docker Compose to run parallel workers that claim job files with file locks.
+  metrics: []
+  bullets:
+    - id: automated-job-apps.bullet.1
+      text: "Built a Python pipeline that ranks career evidence and turns job postings into tailored application packets."
+      sources: [automated-job-apps.fact.1]
+    - id: automated-job-apps.bullet.2
+      text: "Integrated OpenAI and Anthropic APIs for structured drafts and checked numeric claims against cited records."
+      sources: [automated-job-apps.fact.2, automated-job-apps.fact.3]
+    - id: automated-job-apps.bullet.3
+      text: "Added duplicate detection and checkpoints so retries resume from completed stages without redrafting."
+      sources: [automated-job-apps.fact.4]
+    - id: automated-job-apps.bullet.4
+      text: "Rendered PDFs from Jinja2 and LaTeX templates and synced application records through the Notion API."
+      sources: [automated-job-apps.fact.5]
+    - id: automated-job-apps.bullet.5
+      text: "Built Docker Compose workers that use file locks to prevent concurrent claims on the same job file."
+      sources: [automated-job-apps.fact.6]
+
 - id: genome-sequencing
   name: Genome Sequencing
   url: ""

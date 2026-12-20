@@ -13,6 +13,7 @@ from jobapps.config import CAREER_DIR
 from jobapps.models import (
     Contact,
     Education,
+    RoleProfile,
     SkillGroup,
     allowed_skill_names,
     numeric_claim_tokens,
@@ -195,6 +196,7 @@ class CareerProfile(BaseModel):
 class SkillsInventory(BaseModel):
     categories: dict[str, list[str]] = Field(default_factory=dict)
     recommended: list[SkillGroup] = Field(default_factory=list)
+    profile_defaults: dict[RoleProfile, list[str]] = Field(default_factory=dict)
 
     def allowed_names(self) -> set[str]:
         lines = []
@@ -262,7 +264,11 @@ def load_skills_inventory(path: Path) -> SkillsInventory:
     parsed: dict[str, list[str]] = {}
     for heading, items in categories.items():
         parsed[str(heading)] = [str(item) for item in items or []]
-    return SkillsInventory(categories=parsed, recommended=recommended)
+    return SkillsInventory(
+        categories=parsed,
+        recommended=recommended,
+        profile_defaults=data.get("profile_defaults", {}),
+    )
 
 
 def _validate_unique_ids(bank: CareerBank) -> None:
@@ -353,13 +359,12 @@ def load_career_bank(directory: Path | None = None) -> CareerBank:
     if not isinstance(courses_raw, list):
         raise ValueError(f"Courses file must be a YAML list: {courses_path}")
 
-    skills_path = root / "skills.yaml"
     bank = CareerBank(
         profile=profile,
         experiences=[ExperienceRecord.model_validate(item) for item in experiences_raw],
         projects=[ProjectRecord.model_validate(item) for item in projects_raw],
         courses=[CourseRecord.model_validate(item) for item in courses_raw],
-        skills=load_skills_inventory(skills_path) if skills_path.is_file() else SkillsInventory(),
+        skills=load_skills_inventory(root / "skills.yaml"),
     )
     _validate_unique_ids(bank)
     _validate_canonical_sources(bank)

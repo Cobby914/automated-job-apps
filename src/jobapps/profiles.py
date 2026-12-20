@@ -24,13 +24,13 @@ ROLE_FOCI: dict[RoleProfile, RoleFocus] = {
         "swe", ("back end", "backend", "distributed systems", "rest apis", "data pipelines"),
         ("mk-lending", "fipet", "commit-the-change", "tena", "canvas-notion", "reel-in"),
         "Lead with production APIs, transactions, query behavior, or ingestion and their concrete outcomes.",
-        ("Languages", "Backend/Data", "Systems/Tools"),
+        ("Backend/Data", "Languages", "Systems/Tools"),
     ),
     "frontend": RoleFocus(
         "swe", ("front end", "frontend", "ui engineer", "user interfaces", "design systems"),
         ("tena", "commit-the-change", "mk-lending", "reel-in"),
         "Lead with shipped interfaces, admin workflows, rendering performance, and user-facing decisions.",
-        ("Languages", "Frontend", "Backend/Data"),
+        ("Frontend", "Languages", "Backend/Data"),
     ),
     "full-stack": RoleFocus(
         "swe", ("full stack", "fullstack", "end to end web"),
@@ -44,14 +44,14 @@ ROLE_FOCI: dict[RoleProfile, RoleFocus] = {
         ("uci-scalesense", "tumor-classification", "genome-sequencing", "mk-lending", "unity-rl"),
         "Lead with experimental design, data preparation, evaluation methods, observed findings, and limits. "
         "Use production data work as supporting evidence.",
-        ("Languages", "AI/ML", "Backend/Data", "Systems/Tools"),
+        ("AI/ML", "Languages", "Backend/Data", "Systems/Tools"),
         ("research", "projects", "experience"),
     ),
     "simulation": RoleFocus(
         "ai", ("simulation", "simulator", "digital twin", "synthetic data", "scenario generation", "carla", "sumo"),
         ("uci-scalesense", "unity-rl", "mk-lending", "emg-robotic-arm"),
         "Lead with simulator architecture, synchronized capture, configurable campaigns, and repeatable data generation.",
-        ("Languages", "Simulation", "AI/ML", "Systems/Tools"),
+        ("Simulation", "Languages", "AI/ML", "Systems/Tools"),
         ("research", "experience", "projects"),
     ),
     "compilers": RoleFocus(
@@ -59,7 +59,7 @@ ROLE_FOCI: dict[RoleProfile, RoleFocus] = {
         ("unix-shell", "mk-lending"),
         "Lead with transferable systems fundamentals including C, POSIX, processes, and I/O. "
         "Flag any compiler-specific requirements that have no corresponding project evidence.",
-        ("Languages", "Systems/Tools", "Backend/Data"),
+        ("Languages", "Systems/Tools", "Software Engineering Concepts"),
         ("projects", "experience", "research"),
     ),
     "embedded": RoleFocus(
@@ -67,7 +67,7 @@ ROLE_FOCI: dict[RoleProfile, RoleFocus] = {
         ("smart-step", "unix-shell", "emg-robotic-arm", "uci-scalesense", "mk-lending"),
         "Lead with actual hardware and sensor integration, C/POSIX, and test methods. "
         "Keep simulation and in-progress prototypes distinct from deployed or flight-qualified firmware.",
-        ("Languages", "Systems/Tools", "Simulation", "Backend/Data"),
+        ("Systems/Tools", "Languages", "Sensors"),
         ("projects", "experience", "research"),
     ),
 }

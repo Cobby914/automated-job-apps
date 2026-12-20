@@ -26,8 +26,10 @@ from jobapps.models import (
     PipelineMetrics,
     ReviewIssue,
     ReviewResult,
+    SkillGroup,
     SourcedBullet,
     TailoredResume,
+    split_skill_items,
 )
 from jobapps.pipeline import _render_and_fit, merge_fitted_into_draft, process_job_file
 from jobapps.validate import MAX_COVER_FIT_LLM_REPAIRS, MAX_PDF_FIT_LLM_REPAIRS
@@ -297,9 +299,8 @@ class PipelineIntegrationTests(unittest.TestCase):
             cover_letter=False,
         )
         plan = build_application_plan(job, bank)
-        from jobapps.models import SkillGroup
         draft = _valid_draft(bank, plan)
-        draft.skills = [SkillGroup(category="Role requires", items="Zig, Python, Docker")]
+        draft.skills = [*draft.skills, SkillGroup(category="Languages", items="Zig")]
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             job_path = root / "stripe.yaml"
@@ -335,9 +336,12 @@ class PipelineIntegrationTests(unittest.TestCase):
                                         return_value=None,
                                     ):
                                         result = process_job_file(job_path)
-            for name, field in (("application_plan", "skill_groups"), ("resume_final", "skills")):
-                saved = json.loads((result.output_dir / "meta" / f"{name}.json").read_text(encoding="utf-8"))
-                self.assertEqual(saved[field], [{"category": "Role requires", "items": "Zig, Python"}])
+            final_path = result.output_dir / "meta" / "resume_final.json"
+            saved = DraftResume.model_validate_json(final_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved.skills, plan.skill_groups)
+            saved_items = {item for group in saved.skills for item in split_skill_items(group.items)}
+            self.assertIn("Python", saved_items)
+            self.assertNotIn("Zig", saved_items)
             mock_cover.assert_not_called()
             self.assertFalse(result.job.cover_letter)
 

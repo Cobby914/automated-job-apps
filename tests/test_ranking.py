@@ -166,12 +166,14 @@ class RankingTests(unittest.TestCase):
         job = Job(
             company="Example",
             title="Engineer",
-            description="C++17, JavaScript, React Native, GitHub Actions, Postgres, RESTful API, NodeJS and NoSQL.",
+            description="C++17, JavaScript, React Native, GitHub Actions, Postgres, RESTful API, NodeJS, NoSQL and unit tests.",
         )
-        groups = select_profile_skills(job, self.bank.skills, "backend", [], max_groups=4)
+        inventory = self.bank.skills.model_copy(update={"profile_defaults": {}})
+        groups = select_profile_skills(job, inventory, "backend", [], max_groups=5)
         names = {name for group in groups for name in split_skill_items(group.items)}
         self.assertEqual(names, {
             "C++", "JavaScript", "React Native", "GitHub Actions", "PostgreSQL", "REST APIs", "Node.js",
+            "NoSQL", "Unit Testing",
         })
 
 

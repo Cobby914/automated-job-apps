@@ -23,7 +23,11 @@ categories:
   Backend & APIs:
     - Node.js
     - Express
+    - Pydantic
+    - Jinja2
     - REST APIs
+    - OAuth 2.0
+    - JSON
     - Firebase
     - Firestore
     - PostgreSQL
@@ -31,19 +35,26 @@ categories:
     - API Design
   Databases & Data:
     - PostgreSQL
+    - NoSQL
     - DuckDB
     - pandas
     - SQL
+    - ETL
+    - Data Preprocessing
+    - Data Visualization
   Cloud & DevOps:
     - AWS
     - Azure
     - Render
     - Docker
+    - Docker Compose
     - GitHub Actions
     - Firebase CLI
     - Firebase Emulator Suite
   AI / Machine Learning:
     - Machine Learning
+    - OpenAI API
+    - Anthropic API
     - PyTorch
     - TensorFlow
     - scikit-learn
@@ -56,6 +67,7 @@ categories:
     - Reinforcement Learning
     - PPO
     - Model Benchmarking
+    - Model Evaluation
     - Dataset QA
   Autonomy & Simulation:
     - CARLA
@@ -64,17 +76,25 @@ categories:
     - Multimodal Perception
     - Computer Vision
     - Sensor Calibration
-    - Sensor Integration
   Systems & Embedded:
     - Linux/Unix
     - Operating Systems
     - Process Management
     - I/O Redirection
     - ESP32
+    - Arduino
     - PlatformIO
+    - Hardware Debugging
+    - Bluetooth
+  Sensors:
     - Sensor Integration
+    - Ultrasonic Sensors
+    - Time-of-Flight Sensors
   Developer Tools:
     - Git
+    - GitHub
+    - YAML
+    - LaTeX
     - GitHub Actions
     - Jupyter Notebook
     - Jupyter
@@ -95,6 +115,8 @@ categories:
     - Authorization
     - ACID Transactions
     - Query Optimization
+    - Unit Testing
+    - Integration Testing
     - Agile Development
   Additional Technologies:
     - SUMO
@@ -106,10 +128,7 @@ categories:
     - Firebase Auth
     - Firebase Admin
     - NeonDB
-    - Arduino
     - ESP32
-    - Ultrasonic Sensors
-    - Time-of-Flight Sensors
     - Radar
     - Camera/Radar Sensor Fusion
     - PointNet
@@ -122,10 +141,115 @@ categories:
 
 recommended:
   - category: Languages
-    items: Python, C, C++, C#, Java, TypeScript, JavaScript, SQL
+    items: Python, TypeScript, JavaScript, SQL, Java, C, C++, C#
   - category: Backend/Data
-    items: Node.js, Express, PostgreSQL, REST APIs, Firebase, DuckDB
+    items: REST APIs, PostgreSQL, Node.js, Express, JSON, Firebase, DuckDB
   - category: AI/ML
-    items: PyTorch, scikit-learn, TensorFlow, pandas, NumPy, Matplotlib, CARLA
+    items: PyTorch, scikit-learn, NumPy, Model Evaluation, TensorFlow, pandas, Matplotlib
   - category: Systems/Tools
-    items: Linux/Unix, Git, AWS, Docker, GitHub Actions, Jupyter, PlatformIO
+    items: Git, Linux/Unix, Docker, AWS, GitHub Actions, Jupyter, PlatformIO
+
+# Defaults refer to active skills and fill space after posting matches.
+profile_defaults:
+  backend:
+    - REST APIs
+    - PostgreSQL
+    - Node.js
+    - Express
+    - JSON
+    - Python
+    - TypeScript
+    - SQL
+    - Docker
+    - Git
+    - Integration Testing
+  frontend:
+    - React
+    - Next.js
+    - Tailwind CSS
+    - Vite
+    - Chakra UI
+    - TypeScript
+    - JavaScript
+    - HTML/CSS
+    - REST APIs
+    - Git
+  full-stack:
+    - React
+    - Next.js
+    - TanStack Query
+    - TypeScript
+    - JavaScript
+    - REST APIs
+    - Node.js
+    - PostgreSQL
+    - OAuth 2.0
+    - Git
+  ml:
+    - PyTorch
+    - scikit-learn
+    - Model Evaluation
+    - NumPy
+    - Computer Vision
+    - Python
+    - pandas
+    - DuckDB
+    - Data Preprocessing
+    - Linux/Unix
+  simulation:
+    - CARLA
+    - SUMO
+    - Unity
+    - Sensor Calibration
+    - Unity ML-Agents
+    - Python
+    - C#
+    - PyTorch
+    - PPO
+    - Linux/Unix
+  compilers:
+    - C
+    - C++
+    - Assembly
+    - POSIX
+    - Linux/Unix
+    - Process Management
+    - I/O Redirection
+    - Operating Systems
+    - Data Structures and Algorithms
+  embedded:
+    - ESP32
+    - PlatformIO
+    - Arduino
+    - Sensor Integration
+    - Ultrasonic Sensors
+    - Time-of-Flight Sensors
+    - Linux/Unix
+    - Hardware Debugging
+    - C
+    - C++
+    - Assembly
+
+# Review these against your coursework or projects. Move skills you can use
+# to categories so they become eligible for generated résumés.
+review_candidates:
+  Cloud & DevOps:
+    - Kubernetes
+    - Terraform
+    - Jenkins
+    - CI/CD
+    - Google Cloud Platform
+    - Bash
+  Backend & APIs:
+    - Go
+    - Spring Boot
+    - GraphQL
+    - Apache Kafka
+    - Redis
+  Databases & Data:
+    - MySQL
+    - MongoDB
+    - Snowflake
+    - R
+    - Tableau
+    - Power BI
